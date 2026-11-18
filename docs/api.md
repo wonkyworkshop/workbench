@@ -1,0 +1,159 @@
+# HTTP API
+
+The API is an internal, same-origin interface used by the Workbench web client.
+It is not currently versioned as a public API. All responses are JSON unless an
+endpoint returns a file or an empty response.
+
+## Conventions
+
+- Protected endpoints use the `workbench_session` cookie.
+- Mutating endpoints perform an origin check.
+- Revision-aware mutations accept the current integer revision in `If-Match`.
+- A stale revision returns `409 Conflict` and includes the current
+  `initialized`, `revision`, and `data` fields.
+- Errors generally have the form `{ "error": "Human-readable message" }`.
+- `401` means the session is absent or expired.
+
+The canonical snapshot shape is:
+
+```json
+{
+  "initialized": true,
+  "revision": 12,
+  "data": {
+    "projects": [],
+    "sessions": [],
+    "captures": [],
+    "attachments": [],
+    "milestones": []
+  }
+}
+```
+
+## Authentication
+
+### `GET /api/auth/status`
+
+Public. Reports whether an account exists and whether the current request has a
+valid session.
+
+```json
+{
+  "configured": true,
+  "authenticated": true,
+  "username": "owner"
+}
+```
+
+### `POST /api/auth/setup`
+
+Public but available only before `auth.json` exists.
+
+```json
+{
+  "username": "owner",
+  "password": "at least 12 characters"
+}
+```
+
+The username must contain 3–64 characters and the password 12–200 characters.
+Returns `201 Created`, writes the account configuration, and starts a session.
+
+### `POST /api/auth/login`
+
+Public. Accepts the same JSON fields as setup and starts a 24-hour session.
+Returns `429` after too many failed attempts from the same IP.
+
+### `POST /api/auth/logout`
+
+Clears the current in-memory session and cookie. Returns `204 No Content`.
+
+## Data
+
+### `GET /api/data`
+
+Protected. Returns the current snapshot with `Cache-Control: no-store`.
+
+### `PUT /api/data`
+
+Protected and revision-aware.
+
+```http
+If-Match: 12
+Content-Type: application/json
+```
+
+```json
+{
+  "data": {
+    "projects": [],
+    "sessions": [],
+    "captures": [],
+    "attachments": [],
+    "milestones": []
+  }
+}
+```
+
+The repository validates top-level collections and their relationships, writes
+the normalized snapshot in a transaction, persists new data-URL attachments,
+removes unreferenced stored files, increments the revision, and returns the new
+snapshot.
+
+## Attachments and videos
+
+### `POST /api/videos`
+
+Protected, revision-aware `multipart/form-data` upload.
+
+| Field | Meaning |
+| --- | --- |
+| `video` | One video file |
+| `sessionId` | Target open session |
+| `text` | Optional capture note |
+
+The endpoint preserves the original and creates playback and thumbnail
+variants. Returns `201 Created` with the new snapshot. Returns `413` when the
+configured upload limit is exceeded.
+
+### `GET /api/attachments/:id`
+
+Protected. Returns the original attachment inline.
+
+### `GET /api/attachments/:id/:variant`
+
+Protected. `variant` may be `playback` or `thumbnail` for a processed video.
+
+## Backups and exports
+
+### `GET /api/backup`
+
+Protected. Downloads a complete version 2 Workbench ZIP backup. The response
+filename is `workbench-backup-YYYY-MM-DD.zip`.
+
+### `POST /api/backup/import`
+
+Protected, revision-aware `multipart/form-data` upload. The ZIP is sent in the
+`backup` field. A successful restore returns the new complete snapshot.
+
+### `GET /api/notebooks/:id/export`
+
+Protected. Downloads a version 1 notebook ZIP containing `notebook.json` and
+the notebook's original attachment files. Returns `404` if the notebook does
+not exist.
+
+## Status summary
+
+| Status | Typical meaning |
+| --- | --- |
+| `200` | Successful read, write, login, restore, or download |
+| `201` | Account created or video added |
+| `204` | Logged out |
+| `400` | Invalid input, archive, relationship, revision header, or media |
+| `401` | Authentication required |
+| `403` | Request origin rejected |
+| `404` | Endpoint, notebook, attachment, or video variant not found |
+| `409` | Setup already complete/in progress or repository revision conflict |
+| `413` | Multipart upload exceeds its configured limit |
+| `429` | Login throttled |
+| `500` | Authentication configuration, backup generation, or server failure |
