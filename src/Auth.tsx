@@ -1,12 +1,32 @@
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { BookOpen, Eye, EyeOff, KeyRound, LockKeyhole, LogIn, ShieldCheck, UserRound } from "lucide-react";
 
+export interface UploadLimitsMb {
+  photo: number;
+  file: number;
+  video: number;
+  backup: number;
+}
+
+const defaultUploadLimitsMb: UploadLimitsMb = { photo: 5, file: 10, video: 250, backup: 1024 };
+
 interface AuthContextValue {
   username: string;
+  sessionLifetimeDays: number;
+  uploadLimitsMb: UploadLimitsMb;
+  updateSessionLifetime: (days: number) => Promise<void>;
+  updateUploadLimits: (limits: UploadLimitsMb) => Promise<void>;
   logout: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue>({ username: "", logout: async () => undefined });
+const AuthContext = createContext<AuthContextValue>({
+  username: "",
+  sessionLifetimeDays: 30,
+  uploadLimitsMb: defaultUploadLimitsMb,
+  updateSessionLifetime: async () => undefined,
+  updateUploadLimits: async () => undefined,
+  logout: async () => undefined
+});
 export const useAuth = () => useContext(AuthContext);
 
 type AuthStatus = "loading" | "setup" | "login" | "authenticated" | "unavailable";
@@ -14,6 +34,8 @@ type AuthStatus = "loading" | "setup" | "login" | "authenticated" | "unavailable
 export function AuthGate({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>(import.meta.env.DEV ? "authenticated" : "loading");
   const [username, setUsername] = useState(import.meta.env.DEV ? "Local development" : "");
+  const [sessionLifetimeDays, setSessionLifetimeDays] = useState(30);
+  const [uploadLimitsMb, setUploadLimitsMb] = useState<UploadLimitsMb>(defaultUploadLimitsMb);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -21,10 +43,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
     fetch("/api/auth/status", { credentials: "same-origin", headers: { Accept: "application/json" } })
       .then(async response => {
         if (!response.ok) throw new Error("Authentication service is unavailable.");
-        return response.json() as Promise<{ configured: boolean; authenticated: boolean; username?: string }>;
+        return response.json() as Promise<{ configured: boolean; authenticated: boolean; username?: string; sessionLifetimeDays?: number; uploadLimitsMb?: UploadLimitsMb }>;
       })
       .then(result => {
-        if (result.authenticated) { setUsername(result.username ?? ""); setStatus("authenticated"); }
+        if (result.authenticated) {
+          setUsername(result.username ?? "");
+          setSessionLifetimeDays(result.sessionLifetimeDays ?? 30);
+          setUploadLimitsMb(result.uploadLimitsMb ?? defaultUploadLimitsMb);
+          setStatus("authenticated");
+        }
         else setStatus(result.configured ? "login" : "setup");
       })
       .catch(() => setStatus("unavailable"));
@@ -38,10 +65,38 @@ export function AuthGate({ children }: { children: ReactNode }) {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ username: candidate, password })
     });
-    const result = await response.json().catch(() => ({})) as { error?: string; username?: string };
+    const result = await response.json().catch(() => ({})) as { error?: string; username?: string; sessionLifetimeDays?: number; uploadLimitsMb?: UploadLimitsMb };
     if (!response.ok) throw new Error(result.error || "Authentication failed.");
     setUsername(result.username ?? candidate);
+    setSessionLifetimeDays(result.sessionLifetimeDays ?? 30);
+    setUploadLimitsMb(result.uploadLimitsMb ?? defaultUploadLimitsMb);
     setStatus("authenticated");
+  };
+
+  const updateSessionLifetime = async (days: number) => {
+    if (import.meta.env.DEV) { setSessionLifetimeDays(days); return; }
+    const response = await fetch("/api/auth/settings", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ sessionLifetimeDays: days })
+    });
+    const result = await response.json().catch(() => ({})) as { error?: string; sessionLifetimeDays?: number };
+    if (!response.ok) throw new Error(result.error || "Authentication settings could not be saved.");
+    setSessionLifetimeDays(result.sessionLifetimeDays ?? days);
+  };
+
+  const updateUploadLimits = async (limits: UploadLimitsMb) => {
+    if (import.meta.env.DEV) { setUploadLimitsMb(limits); return; }
+    const response = await fetch("/api/auth/settings", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ uploadLimitsMb: limits })
+    });
+    const result = await response.json().catch(() => ({})) as { error?: string; uploadLimitsMb?: UploadLimitsMb };
+    if (!response.ok) throw new Error(result.error || "Upload limits could not be saved.");
+    setUploadLimitsMb(result.uploadLimitsMb ?? limits);
   };
 
   const logout = async () => {
@@ -57,7 +112,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     try { await authenticate(status, candidate, password); }
     catch (failure) { setError(failure instanceof Error ? failure.message : "Authentication failed."); }
   }} />;
-  return <AuthContext.Provider value={{ username, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ username, sessionLifetimeDays, uploadLimitsMb, updateSessionLifetime, updateUploadLimits, logout }}>{children}</AuthContext.Provider>;
 }
 
 function AuthForm({ mode, error, submit }: { mode: "setup" | "login"; error: string; submit: (username: string, password: string) => Promise<void> }) {

@@ -73,13 +73,15 @@ restart signs in all browsers again.
 | `PORT` | `8080` | HTTP listen port |
 | `WORKBENCH_DATA_DIR` | `.workbench-data` beside `server.mjs` | Database, account, uploads, and attachments |
 | `TRUST_PROXY` | unset | Set to `1` when one trusted reverse proxy terminates TLS |
-| `WORKBENCH_VIDEO_MAX_BYTES` | `262144000` | Maximum multipart video upload size |
-| `WORKBENCH_BACKUP_MAX_BYTES` | `1073741824` | Maximum uploaded ZIP backup size |
+| `WORKBENCH_VIDEO_MAX_BYTES` | `262144000` | Initial video limit for a new account |
+| `WORKBENCH_BACKUP_MAX_BYTES` | `1073741824` | Initial backup import limit for a new account |
+| `WORKBENCH_JSON_MAX_BYTES` | `83886080` | Hard request-body ceiling for data containing photo and file attachments |
 | `FFMPEG_PATH` | `ffmpeg` | FFmpeg executable |
 | `FFPROBE_PATH` | `ffprobe` | ffprobe executable |
 
-Upload limits can be lowered or raised, but restore also enforces a 250 MiB
-per-video limit and an 11 MiB decoded limit for other attachment files.
+After account setup, upload limits are managed from Settings & About and stored
+in `auth.json`. Reverse-proxy body limits must be at least as large as the
+configured Workbench limits.
 
 ## Reverse proxy and HTTPS
 

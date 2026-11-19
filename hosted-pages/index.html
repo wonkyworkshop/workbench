@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Workbench is a self-hosted notebook for software, electronics, and workshop projects. Capture sessions, decisions, photos, videos, milestones, and files in one place.">
+  <meta name="theme-color" content="#202a2d">
+  <meta property="og:title" content="Workbench — Keep the story behind the build">
+  <meta property="og:description" content="A focused, self-hosted notebook for recording workshop and development sessions as they happen.">
+  <meta property="og:type" content="website">
+  <title>Workbench — Keep the story behind the build</title>
+  <style>
+    :root {
+      --ink: #20292c;
+      --charcoal: #30383b;
+      --charcoal-deep: #202a2d;
+      --muted: #607278;
+      --teal: #117b80;
+      --teal-dark: #0b6266;
+      --turquoise: #85cfcb;
+      --pink: #e12b85;
+      --paper: #f9fcfc;
+      --workspace: #eaf3f4;
+      --pale-teal: #d6eeec;
+      --pale-pink: #f8dce9;
+      --line: #c5d3d6;
+      --white: #fff;
+      --shadow: 0 24px 70px rgba(19, 52, 57, .13);
+      --radius: 18px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { min-width: 320px; margin: 0; background: var(--paper); }
+    body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 100; height: 4px; background: var(--pink); }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    a { color: inherit; }
+    img, svg { display: block; }
+    svg { width: 24px; height: 24px; flex: 0 0 auto; overflow: visible; stroke-linecap: round; stroke-linejoin: round; }
+    code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    :focus-visible { outline: 3px solid rgba(225, 43, 133, .45); outline-offset: 3px; }
+
+    .skip-link { position: fixed; top: 10px; left: 10px; z-index: 200; padding: 10px 14px; color: var(--white); background: var(--charcoal-deep); border-radius: 8px; transform: translateY(-150%); }
+    .skip-link:focus { transform: none; }
+    .shell { width: min(1180px, calc(100% - 40px)); margin-inline: auto; }
+    .eyebrow { margin: 0 0 14px; color: var(--teal); font-size: .76rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2, h3 { letter-spacing: -.035em; }
+    h1 { max-width: 1120px; margin-bottom: 28px; font-size: clamp(3rem, 7.5vw, 6.7rem); line-height: .98; }
+    h2 { margin-bottom: 18px; font-size: clamp(2.15rem, 4vw, 3.65rem); line-height: 1.02; }
+    h3 { margin-bottom: 10px; font-size: 1.2rem; }
+    p { color: var(--muted); line-height: 1.7; }
+    .lead { max-width: 700px; margin-bottom: 30px; font-size: clamp(1.05rem, 2vw, 1.28rem); }
+    .pink { color: var(--pink); }
+    .button { min-height: 50px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 20px; border: 1px solid transparent; border-radius: 10px; font-weight: 750; text-decoration: none; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+    .button:hover { transform: translateY(-2px); }
+    .button.primary { color: var(--white); background: var(--teal); box-shadow: 0 8px 22px rgba(17, 123, 128, .22); }
+    .button.primary:hover { background: var(--teal-dark); box-shadow: 0 12px 28px rgba(17, 123, 128, .28); }
+    .button.secondary { border-color: var(--line); background: rgba(255,255,255,.65); }
+    .button.secondary:hover { background: var(--white); }
+    .button svg { width: 18px; height: 18px; }
+
+    .site-header { position: relative; z-index: 10; padding: 25px 0; }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .brand { display: inline-flex; align-items: center; gap: 11px; font-size: 1.15rem; font-weight: 800; text-decoration: none; letter-spacing: -.02em; }
+    .brand-mark { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; color: var(--charcoal-deep); background: var(--turquoise); box-shadow: inset 0 0 0 2px rgba(32,42,45,.11); }
+    .brand-mark svg { width: 20px; height: 20px; }
+    .nav-links { display: flex; align-items: center; gap: 28px; }
+    .nav-links > a:not(.button) { color: #485a60; font-size: .9rem; font-weight: 650; text-decoration: none; }
+    .nav-links > a:not(.button):hover { color: var(--teal); }
+    .nav .button { min-height: 42px; padding-inline: 16px; }
+
+    .hero { position: relative; isolation: isolate; overflow: hidden; width: 100%; padding: 72px 0 56px; border-bottom: 1px solid rgba(197,211,214,.65); background: linear-gradient(135deg, #f9fcfc 0%, #f1f8f8 52%, #e4f2f1 100%); }
+    .hero::before { content: ""; position: absolute; z-index: -1; width: 760px; height: 760px; top: -280px; right: -180px; border-radius: 50%; background: radial-gradient(circle, rgba(133,207,203,.48), rgba(133,207,203,0) 70%); }
+    .hero::after { content: ""; position: absolute; z-index: -1; width: 500px; height: 500px; left: -310px; bottom: -240px; border-radius: 50%; background: radial-gradient(circle, rgba(225,43,133,.1), rgba(225,43,133,0) 70%); }
+    .hero-copy { position: relative; z-index: 2; }
+    .hero .lead { max-width: 790px; margin-bottom: 28px; line-height: 1.58; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .hero-note { display: flex; align-items: center; gap: 9px; margin-top: 16px; color: var(--muted); font-size: .84rem; }
+    .hero-note svg { width: 17px; height: 17px; color: var(--teal); }
+
+    .product-stage { position: relative; max-width: 1420px; margin: 54px auto 0; padding: 0 44px 30px; }
+    .product-stage::before { content: ""; position: absolute; inset: 12% 0 0; z-index: -1; border-radius: 36px; background: var(--pale-teal); transform: rotate(-1.5deg); }
+    .app-window { overflow: hidden; border: 1px solid #aebfc3; border-radius: 16px; background: var(--workspace); box-shadow: var(--shadow); }
+    .window-bar { height: 42px; display: flex; align-items: center; gap: 7px; padding: 0 15px; border-bottom: 1px solid #1a2224; background: var(--charcoal-deep); }
+    .window-dot { width: 9px; height: 9px; border-radius: 50%; background: #758387; }
+    .window-dot:first-child { background: var(--pink); }
+    .window-dot:nth-child(2) { background: #e7b45d; }
+    .window-dot:nth-child(3) { background: var(--turquoise); }
+    .window-url { min-width: 0; width: 38%; margin-left: 12px; padding: 5px 12px; overflow: hidden; border-radius: 5px; color: #b9c6c9; background: #303a3d; font-size: .66rem; text-overflow: ellipsis; white-space: nowrap; }
+    .app-body { min-height: 555px; display: grid; grid-template-columns: 205px 1fr; }
+    .app-sidebar { position: relative; padding: 24px 15px; color: #eaf1f2; background: var(--charcoal); }
+    .app-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 26px; font-size: .9rem; font-weight: 800; }
+    .app-brand .brand-mark { width: 27px; height: 27px; border-radius: 6px; }
+    .app-brand .brand-mark svg { width: 16px; height: 16px; }
+    .app-action { display: flex; align-items: center; gap: 8px; padding: 10px 11px; margin-bottom: 18px; border-radius: 7px; color: white; background: var(--pink); font-size: .72rem; font-weight: 800; }
+    .app-action svg, .side-row svg { width: 15px; height: 15px; }
+    .side-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 6px; color: #cbd6d8; font-size: .7rem; }
+    .side-row.active { color: #172729; background: var(--turquoise); font-weight: 800; }
+    .side-label { margin: 16px 10px 5px; color: #9eafb3; font-size: .55rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .project-chip { width: 16px; height: 16px; display: grid; place-items: center; border-radius: 4px; color: var(--charcoal); background: #ef9bc2; font-size: .55rem; font-weight: 900; }
+    .app-content { min-width: 0; padding: 30px 34px; }
+    .mock-breadcrumb { margin-bottom: 11px; color: var(--teal); font-size: .62rem; font-weight: 750; }
+    .mock-heading { margin-bottom: 6px; font-size: 1.6rem; letter-spacing: -.04em; }
+    .mock-description { max-width: 530px; margin-bottom: 20px; font-size: .72rem; }
+    .mock-tabs { display: flex; gap: 20px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+    .mock-tab { padding: 8px 4px; color: #536368; font-size: .65rem; font-weight: 700; }
+    .mock-tab.active { color: var(--ink); border-bottom: 3px solid var(--pink); }
+    .checkpoint { display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 17px; border: 1px solid var(--turquoise); border-left: 4px solid var(--teal); border-radius: 7px; color: #275356; background: var(--pale-teal); font-size: .64rem; }
+    .checkpoint svg { width: 15px; height: 15px; color: var(--teal); }
+    .session-grid { display: grid; grid-template-columns: 1fr 158px; gap: 20px; }
+    .session-title { margin-bottom: 5px; font-size: 1.12rem; }
+    .session-meta { display: flex; gap: 7px; color: var(--muted); font-size: .57rem; }
+    .editor { margin-top: 13px; border: 1px solid var(--line); border-radius: 7px; background: rgba(255,255,255,.65); }
+    .toolbar { display: flex; gap: 5px; padding: 7px; border-bottom: 1px solid var(--line); background: #d7e0e3; }
+    .tool { width: 20px; height: 18px; display: grid; place-items: center; border-radius: 3px; color: #526267; background: rgba(255,255,255,.5); font-size: .58rem; font-weight: 800; }
+    .editor-text { padding: 14px; font-size: .64rem; line-height: 1.65; }
+    .editor-text strong { display: block; margin-bottom: 5px; font-size: .8rem; }
+    .capture-card { display: grid; grid-template-columns: 72px 1fr; gap: 10px; margin-top: 10px; padding: 9px; border-left: 3px solid var(--teal); border-radius: 0 6px 6px 0; background: rgba(255,255,255,.55); font-size: .57rem; }
+    .capture-image { min-height: 48px; border-radius: 5px; background: linear-gradient(135deg, #31494d 0 35%, var(--turquoise) 35% 45%, #ebd19b 45% 64%, #bf6b73 64%); }
+    .capture-card b { display: block; margin-bottom: 3px; color: var(--teal); text-transform: uppercase; letter-spacing: .06em; }
+    .session-aside { padding-left: 16px; border-left: 1px solid var(--line); }
+    .aside-label { margin-bottom: 7px; font-size: .64rem; font-weight: 800; }
+    .aside-item { padding: 8px; margin-bottom: 5px; border-radius: 6px; color: var(--muted); font-size: .58rem; background: rgba(255,255,255,.4); }
+    .aside-item.active { color: var(--ink); background: var(--pale-teal); font-weight: 750; }
+    .floating-note { position: absolute; right: 2px; bottom: 0; width: 210px; padding: 15px 17px; border-radius: 12px; color: #623249; background: var(--pale-pink); box-shadow: 0 12px 35px rgba(98,50,73,.15); transform: rotate(2deg); }
+    .floating-note strong { display: block; margin-bottom: 3px; font-size: .75rem; }
+    .floating-note span { font-size: .64rem; line-height: 1.45; }
+
+    .proof-strip { padding: 28px 0; border-block: 1px solid var(--line); background: #f2f8f8; }
+    .proof-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+    .proof-item { display: flex; align-items: center; gap: 12px; }
+    .proof-item .proof-icon { width: 38px; height: 38px; display: grid; place-items: center; flex: 0 0 38px; border-radius: 9px; color: var(--teal); background: var(--pale-teal); }
+    .proof-icon svg { width: 19px; height: 19px; }
+    .proof-copy, .proof-copy strong, .proof-copy > span { display: block; }
+    .proof-copy strong { color: var(--ink); font-size: .88rem; }
+    .proof-copy > span { color: var(--muted); font-size: .72rem; }
+
+    section.content-section { padding: 96px 0; }
+    .section-head { max-width: 720px; margin-bottom: 40px; }
+    .section-head .lead { margin-bottom: 0; }
+    .feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .feature-card { min-height: 245px; padding: 28px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.75); transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+    .feature-card:hover { border-color: var(--turquoise); box-shadow: 0 14px 35px rgba(17,123,128,.09); transform: translateY(-4px); }
+    .feature-card.wide { grid-column: span 2; background: var(--charcoal-deep); }
+    .feature-card.wide h3 { color: white; }
+    .feature-card.wide p { color: #b9c8cb; }
+    .feature-icon { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: 28px; border-radius: 11px; color: var(--teal); background: var(--pale-teal); }
+    .feature-icon.pink-bg { color: var(--pink); background: var(--pale-pink); }
+    .feature-card.wide .feature-icon { color: var(--charcoal-deep); background: var(--turquoise); }
+    .feature-icon svg { width: 21px; height: 21px; }
+    .feature-card h3 { margin-bottom: 8px; }
+    .feature-card p { margin-bottom: 0; font-size: .91rem; line-height: 1.62; }
+    .capture-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+    .capture-pills span { padding: 7px 10px; border: 1px solid #506064; border-radius: 999px; color: #e4edef; font-size: .72rem; }
+
+    .story-section { overflow: hidden; color: white; background: var(--charcoal-deep); }
+    .story-section .eyebrow { color: var(--turquoise); }
+    .story-section h2 { color: white; }
+    .story-section .section-head p { color: #b9c8cb; }
+    .steps { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+    .steps::before { content: ""; position: absolute; top: 19px; left: 7%; right: 7%; height: 2px; background: linear-gradient(90deg, var(--turquoise), var(--pink)); opacity: .55; }
+    .step { position: relative; }
+    .step-number { width: 40px; height: 40px; display: grid; place-items: center; margin-bottom: 25px; border: 3px solid var(--charcoal-deep); border-radius: 50%; color: var(--charcoal-deep); background: var(--turquoise); box-shadow: 0 0 0 2px var(--turquoise); font-size: .8rem; font-weight: 900; }
+    .step:last-child .step-number { color: white; background: var(--pink); box-shadow: 0 0 0 2px var(--pink); }
+    .step h3 { color: white; font-size: 1.05rem; }
+    .step p { color: #aebdc0; font-size: .86rem; }
+
+    .ownership-grid { display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 80px; }
+    .ownership-copy .lead { margin-bottom: 22px; }
+    .check-list { display: grid; gap: 13px; margin: 28px 0 0; padding: 0; list-style: none; }
+    .check-list li { display: flex; align-items: flex-start; gap: 11px; color: #46585e; }
+    .check-list svg { width: 19px; height: 19px; flex: none; margin-top: 2px; color: var(--teal); }
+    .data-card { position: relative; padding: 26px; border: 1px solid #aebfc3; border-radius: var(--radius); background: var(--workspace); box-shadow: var(--shadow); }
+    .data-card::before { content: ""; position: absolute; inset: -14px 22px auto -14px; z-index: -1; height: 100%; border-radius: var(--radius); background: var(--pale-pink); transform: rotate(-3deg); }
+    .data-card-header { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+    .data-card-header span { color: var(--muted); font-size: .75rem; font-weight: 700; }
+    .status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px; color: #0f6266; background: var(--pale-teal); font-size: .66rem; font-weight: 800; }
+    .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--teal); }
+    .storage-tree { padding: 18px; border-radius: 10px; color: #c7d4d6; background: var(--charcoal-deep); font: .77rem/1.8 "SFMono-Regular", Consolas, monospace; }
+    .storage-tree b { color: var(--turquoise); font-weight: 600; }
+    .storage-tree .file { color: #e7a8c8; }
+    .tech-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+    .tech-row span { padding: 10px; border: 1px solid var(--line); border-radius: 8px; color: #45565b; background: rgba(255,255,255,.7); font-size: .68rem; font-weight: 800; text-align: center; }
+
+    .deploy { padding: 0 0 112px; }
+    .deploy-card { position: relative; overflow: hidden; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 50px; padding: 54px; border-radius: 24px; color: white; background: var(--teal); box-shadow: 0 24px 60px rgba(17,123,128,.2); }
+    .deploy-card::after { content: ""; position: absolute; width: 280px; height: 280px; right: -100px; bottom: -170px; border: 45px solid rgba(133,207,203,.22); border-radius: 50%; }
+    .deploy-card h2 { position: relative; z-index: 1; max-width: 660px; margin-bottom: 13px; color: white; }
+    .deploy-card p { position: relative; z-index: 1; max-width: 650px; margin-bottom: 0; color: #d5eeee; }
+    .terminal { position: relative; z-index: 2; min-width: 345px; padding: 8px; border-radius: 12px; background: var(--charcoal-deep); box-shadow: 0 16px 35px rgba(0,0,0,.22); }
+    .terminal-top { display: flex; align-items: center; justify-content: space-between; padding: 5px 7px 9px; color: #91a3a7; font-size: .62rem; }
+    .copy-button { padding: 4px 7px; border: 0; border-radius: 4px; color: #c6d2d4; background: #364346; cursor: pointer; font: inherit; }
+    .copy-button:hover { color: white; background: #47575b; }
+    .command { display: block; padding: 14px; overflow-x: auto; border-radius: 7px; color: #e7f2f3; background: #172023; font-size: .72rem; white-space: nowrap; }
+    .command .prompt { color: var(--turquoise); }
+    .deploy-actions { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 21px; }
+    .deploy-actions .button.primary { color: var(--teal-dark); background: white; box-shadow: none; }
+    .deploy-actions .button.secondary { color: white; border-color: rgba(255,255,255,.42); background: rgba(255,255,255,.08); }
+
+    .faq { padding: 100px 0; border-top: 1px solid var(--line); background: #f2f8f8; }
+    .faq-grid { display: grid; grid-template-columns: .75fr 1.25fr; gap: 80px; }
+    .faq-list { display: grid; gap: 10px; }
+    details { border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.7); }
+    summary { position: relative; padding: 18px 48px 18px 20px; cursor: pointer; font-weight: 750; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; position: absolute; top: 14px; right: 18px; color: var(--teal); font-size: 1.35rem; }
+    details[open] summary::after { content: "−"; }
+    details p { padding: 0 20px 18px; margin: 0; font-size: .9rem; }
+
+    .site-footer { padding: 38px 0; color: #bdcacc; background: var(--charcoal-deep); }
+    .footer-row { display: flex; align-items: center; justify-content: space-between; gap: 28px; }
+    .site-footer .brand { color: white; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 22px; }
+    .footer-links a { color: #bdcacc; font-size: .82rem; text-decoration: none; }
+    .footer-links a:hover { color: var(--turquoise); }
+
+    .reveal { opacity: 0; transform: translateY(18px); transition: opacity .55s ease, transform .55s ease; }
+    .reveal.visible { opacity: 1; transform: none; }
+
+    @media (max-width: 900px) {
+      .nav-links > a:not(.button) { display: none; }
+      .hero { padding-top: 60px; }
+      .product-stage { padding-inline: 0; }
+      .app-body { grid-template-columns: 165px 1fr; }
+      .app-content { padding: 24px; }
+      .session-grid { grid-template-columns: 1fr; }
+      .session-aside { display: none; }
+      .proof-grid, .steps { grid-template-columns: repeat(2, 1fr); }
+      .feature-grid { grid-template-columns: repeat(2, 1fr); }
+      .feature-card.wide { grid-column: span 2; }
+      .steps::before { display: none; }
+      .ownership-grid { grid-template-columns: 1fr; gap: 55px; }
+      .deploy-card { grid-template-columns: 1fr; padding: 42px; }
+      .terminal { min-width: 0; width: 100%; }
+      .faq-grid { grid-template-columns: 1fr; gap: 30px; }
+    }
+
+    @media (max-width: 620px) {
+      .shell { width: min(100% - 28px, 1180px); }
+      .nav .button { min-height: 40px; font-size: .8rem; }
+      h1 { font-size: clamp(2.7rem, 15vw, 4.2rem); }
+      .hero { padding: 44px 0 46px; }
+      .hero-actions .button { width: 100%; }
+      .product-stage { margin-top: 42px; }
+      .app-window { border-radius: 11px; }
+      .window-url { width: 62%; }
+      .app-body { min-height: 450px; grid-template-columns: 1fr; }
+      .app-sidebar { display: none; }
+      .app-content { padding: 20px 17px; }
+      .mock-heading { font-size: 1.3rem; }
+      .mock-tabs { gap: 11px; overflow: hidden; }
+      .mock-tab { flex: none; }
+      .floating-note { display: none; }
+      .proof-grid { grid-template-columns: 1fr 1fr; gap: 18px 12px; }
+      .proof-item { align-items: flex-start; }
+      .proof-item .proof-icon { width: 34px; height: 34px; flex-basis: 34px; }
+      section.content-section { padding: 72px 0; }
+      .feature-grid, .steps { grid-template-columns: 1fr; }
+      .feature-card.wide { grid-column: auto; }
+      .feature-card { min-height: 220px; }
+      .step-number { margin-bottom: 18px; }
+      .tech-row { grid-template-columns: 1fr 1fr; }
+      .deploy { padding-bottom: 82px; }
+      .deploy-card { padding: 30px 22px; border-radius: 18px; }
+      .terminal { margin-inline: -8px; width: calc(100% + 16px); }
+      .footer-row { align-items: flex-start; flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <nav class="nav shell" aria-label="Primary navigation">
+      <a class="brand" href="#" aria-label="Workbench home">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5-5l2.1 2.1-2.8 2.8-2.1-2.1a4 4 0 0 0 5 5l6.6 6.6a2.1 2.1 0 0 1-3 3l-6.6-6.6a4 4 0 0 0-5-5L6 9.2 3.2 12 1.1 9.9a4 4 0 0 0 5 5"/></svg>
+        </span>
+        Workbench
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#self-hosted">Self-hosting</a>
+        <a class="button secondary" href="https://forgejo.spudlab.xyz/joe-mccarthy/workbench">View repository</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="shell">
+        <div class="hero-copy">
+          <p class="eyebrow">A notebook made for making</p>
+          <h1>Keep the story behind the <span class="pink">build.</span></h1>
+          <p class="lead">Workbench is a focused, self-hosted notebook for software, electronics, and workshop projects. Record what happened, why it changed, and what comes next—without sending your work to somebody else’s cloud.</p>
+          <div class="hero-actions">
+            <a class="button primary" href="https://forgejo.spudlab.xyz/joe-mccarthy/workbench">
+              Get Workbench
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <a class="button secondary" href="#features">Explore features</a>
+          </div>
+          <div class="hero-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            Docker-ready · Single-account by design · Portable backups
+          </div>
+        </div>
+
+        <div class="product-stage" aria-label="Workbench application preview">
+          <div class="app-window">
+            <div class="window-bar">
+              <span class="window-dot"></span><span class="window-dot"></span><span class="window-dot"></span>
+              <span class="window-url">workbench.local/notebook/bench-supply</span>
+            </div>
+            <div class="app-body">
+              <aside class="app-sidebar">
+                <div class="app-brand">
+                  <span class="brand-mark">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5-5l2.1 2.1-2.8 2.8-2.1-2.1a4 4 0 0 0 5 5l6.6 6.6a2.1 2.1 0 0 1-3 3l-6.6-6.6"/></svg>
+                  </span>
+                  Workbench
+                </div>
+                <div class="app-action">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                  New capture
+                </div>
+                <div class="side-row">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+                  Notebooks
+                </div>
+                <div class="side-row">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                  All captures
+                </div>
+                <div class="side-label">Notebooks</div>
+                <div class="side-row active"><span class="project-chip">B</span> Bench supply</div>
+                <div class="side-row"><span class="project-chip">S</span> Sensor board</div>
+                <div class="side-row"><span class="project-chip">R</span> Robot arm</div>
+              </aside>
+              <div class="app-content">
+                <div class="mock-breadcrumb">Notebooks / Bench supply</div>
+                <div class="mock-heading"><strong>Bench power supply</strong></div>
+                <p class="mock-description">A compact, adjustable supply for electronics work and testing.</p>
+                <div class="mock-tabs">
+                  <span class="mock-tab active">Sessions</span>
+                  <span class="mock-tab">Timeline</span>
+                  <span class="mock-tab">Files</span>
+                </div>
+                <div class="checkpoint">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                  <strong>Checkpoint:</strong> Validate thermal cutoff under load
+                </div>
+                <div class="session-grid">
+                  <div>
+                    <div class="session-title"><strong>Enclosure &amp; final wiring</strong></div>
+                    <div class="session-meta"><span>18 November</span><span>•</span><span>Open session</span><span>•</span><span>Saved</span></div>
+                    <div class="editor">
+                      <div class="toolbar"><span class="tool">B</span><span class="tool"><em>I</em></span><span class="tool">≡</span><span class="tool">↗</span></div>
+                      <div class="editor-text">
+                        <strong>Today’s focus</strong>
+                        Finalise the rear panel layout and check airflow around the regulator heat sink.
+                      </div>
+                    </div>
+                    <div class="capture-card">
+                      <div class="capture-image" aria-hidden="true"></div>
+                      <div><b>Photo · 14:32</b>Rear panel test fit. Move the fan cutout 4 mm left before drilling.</div>
+                    </div>
+                  </div>
+                  <aside class="session-aside">
+                    <div class="aside-label">Sessions</div>
+                    <div class="aside-item active">Enclosure &amp; final wiring<br><small>Today</small></div>
+                    <div class="aside-item">Load testing<br><small>12 Nov</small></div>
+                    <div class="aside-item">First power-on<br><small>8 Nov</small></div>
+                    <div class="aside-item">Parts &amp; planning<br><small>2 Nov</small></div>
+                  </aside>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="floating-note">
+            <strong>Decision captured</strong>
+            <span>Use an 80&nbsp;mm exhaust fan for quieter low-speed cooling.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="proof-strip">
+      <div class="proof-grid shell">
+        <div class="proof-item">
+          <span class="proof-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6"/></svg></span>
+          <span class="proof-copy"><strong>Rich session notes</strong><span>Write while you work</span></span>
+        </div>
+        <div class="proof-item">
+          <span class="proof-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-5-5L5 19"/></svg></span>
+          <span class="proof-copy"><strong>Media built in</strong><span>Photos, files, and video</span></span>
+        </div>
+        <div class="proof-item">
+          <span class="proof-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 15c4-4 8 4 16-3V5c-8 7-12-1-16 3"/></svg></span>
+          <span class="proof-copy"><strong>Project timeline</strong><span>Decisions to milestones</span></span>
+        </div>
+        <div class="proof-item">
+          <span class="proof-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v5c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V7z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <span class="proof-copy"><strong>Your own server</strong><span>SQLite and local files</span></span>
+        </div>
+      </div>
+    </div>
+
+    <section class="content-section" id="features">
+      <div class="shell">
+        <div class="section-head reveal">
+          <p class="eyebrow">Everything in context</p>
+          <h2>More useful than a folder. Less overhead than a project suite.</h2>
+          <p class="lead">Workbench keeps the notes, evidence, and reasoning for a project together—so returning tomorrow or six months from now feels effortless.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card wide reveal">
+            <span class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="17" rx="2"/></svg>
+            </span>
+            <h3>Sessions give every workday a home</h3>
+            <p>Keep rich notes beside the things you captured, with dated sessions and autosave helping the record stay current.</p>
+            <div class="capture-pills"><span>Quick notes</span><span>Decisions</span><span>Photos</span><span>Videos</span><span>Files</span></div>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon pink-bg">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 15c4-4 8 4 16-3V5c-8 7-12-1-16 3"/></svg>
+            </span>
+            <h3>See the project’s story</h3>
+            <p>A visual timeline brings sessions, decisions, media, and milestones into one chronological view.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            </span>
+            <h3>Find the detail again</h3>
+            <p>Search captures and filter by type instead of digging through camera rolls and generic folders.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon pink-bg">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+            </span>
+            <h3>Take your work with you</h3>
+            <p>Export a complete backup or a single notebook ZIP, including original attachment files.</p>
+          </article>
+          <article class="feature-card reveal">
+            <span class="feature-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </span>
+            <h3>Never lose the next step</h3>
+            <p>Keep a checkpoint visible at the top of a notebook until the next meaningful goal is complete.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section story-section" id="how-it-works">
+      <div class="shell">
+        <div class="section-head reveal">
+          <p class="eyebrow">Capture without ceremony</p>
+          <h2>Stay in the flow. Build the record as you go.</h2>
+          <p class="lead">Workbench follows the natural shape of hands-on work instead of asking you to become a full-time project manager.</p>
+        </div>
+        <div class="steps">
+          <article class="step reveal"><span class="step-number">01</span><h3>Open a notebook</h3><p>Give a build its own space, visual identity, and next checkpoint.</p></article>
+          <article class="step reveal"><span class="step-number">02</span><h3>Start a session</h3><p>Write the goal, record progress, and keep today’s work together.</p></article>
+          <article class="step reveal"><span class="step-number">03</span><h3>Capture the evidence</h3><p>Add decisions, notes, images, videos, and files the moment they matter.</p></article>
+          <article class="step reveal"><span class="step-number">04</span><h3>Return with context</h3><p>Use the timeline and search to understand exactly where you left off.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section" id="self-hosted">
+      <div class="ownership-grid shell">
+        <div class="ownership-copy reveal">
+          <p class="eyebrow">Simple, private infrastructure</p>
+          <h2>Your workshop notes belong in your workshop.</h2>
+          <p class="lead">Run Workbench on hardware you control. The production stack is intentionally small, inspectable, and easy to back up.</p>
+          <ul class="check-list">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><span>One Express service—no separate database, queue, or object store.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><span>SQLite metadata and original attachments stored on your volume.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><span>Password protection, secure cookies, login throttling, and recovery backups.</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg><span>FFmpeg video conversion included in the Docker image.</span></li>
+          </ul>
+        </div>
+        <div class="data-card reveal">
+          <div class="data-card-header">
+            <span>workbench-data</span>
+            <span class="status">Healthy</span>
+          </div>
+          <div class="storage-tree">
+            <div><b>/data</b></div>
+            <div>├── <span class="file">auth.json</span></div>
+            <div>├── <span class="file">workbench.sqlite</span></div>
+            <div>└── <b>attachments/</b></div>
+            <div>&nbsp;&nbsp;&nbsp;&nbsp;├── bench-supply/</div>
+            <div>&nbsp;&nbsp;&nbsp;&nbsp;├── sensor-board/</div>
+            <div>&nbsp;&nbsp;&nbsp;&nbsp;└── robot-arm/</div>
+          </div>
+          <div class="tech-row"><span>React</span><span>Express</span><span>SQLite</span><span>Docker</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="deploy">
+      <div class="shell">
+        <div class="deploy-card reveal">
+          <div>
+            <p class="eyebrow" style="color:#cdebea">Ready for your next project</p>
+            <h2>From repository to running workbench.</h2>
+            <p>Build the container, mount a persistent data volume, and complete the one-time account setup in your browser.</p>
+            <div class="deploy-actions">
+              <a class="button primary" href="https://forgejo.spudlab.xyz/joe-mccarthy/workbench">View repository</a>
+              <a class="button secondary" href="https://forgejo.spudlab.xyz/joe-mccarthy/workbench/src/branch/main/docs/deployment.md">Deployment guide</a>
+            </div>
+          </div>
+          <div class="terminal" aria-label="Docker start command">
+            <div class="terminal-top"><span>terminal</span><button class="copy-button" type="button" data-copy="docker build -t workbench .&#10;docker volume create workbench-data&#10;docker run --rm -p 8080:8080 -v workbench-data:/data workbench">Copy</button></div>
+            <code class="command"><span class="prompt">$</span> docker build -t workbench .<br><span class="prompt">$</span> docker volume create workbench-data<br><span class="prompt">$</span> docker run --rm -p 8080:8080 \<br>&nbsp;&nbsp;-v workbench-data:/data workbench</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="faq">
+      <div class="faq-grid shell">
+        <div>
+          <p class="eyebrow">Good to know</p>
+          <h2>Built with a clear purpose.</h2>
+          <p>Workbench is focused software for an individual maker, developer, or workshop—not a heavyweight collaboration platform.</p>
+        </div>
+        <div class="faq-list">
+          <details>
+            <summary>Who is Workbench for?</summary>
+            <p>It is designed for people running software, electronics, fabrication, repair, or other hands-on projects who want durable context without a complex project-management workflow.</p>
+          </details>
+          <details>
+            <summary>Can multiple people use one installation?</summary>
+            <p>Workbench is intentionally a single-account application. The same account can open the data from another authenticated browser, but it does not provide multi-user roles or real-time collaborative editing.</p>
+          </details>
+          <details>
+            <summary>Where is my data stored?</summary>
+            <p>Structured records live in SQLite and original attachments live as files under the mounted data directory. Complete ZIP backups can be exported from the application.</p>
+          </details>
+          <details>
+            <summary>Does it work on a phone?</summary>
+            <p>Yes. The interface is responsive, making it practical to add a photo, note, or decision from the bench and review the full project later on a larger screen.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-row shell">
+      <a class="brand" href="#">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5-5l2.1 2.1-2.8 2.8-2.1-2.1a4 4 0 0 0 5 5l6.6 6.6a2.1 2.1 0 0 1-3 3l-6.6-6.6"/></svg>
+        </span>
+        Workbench
+      </a>
+      <div class="footer-links">
+        <a href="https://forgejo.spudlab.xyz/joe-mccarthy/workbench">Repository</a>
+        <a href="https://forgejo.spudlab.xyz/joe-mccarthy/workbench/src/branch/main/docs">Documentation</a>
+        <a href="#features">Features</a>
+        <a href="#self-hosted">Self-hosting</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    if (!reducedMotion && "IntersectionObserver" in window) {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      document.querySelectorAll(".reveal").forEach((element) => observer.observe(element));
+    } else {
+      document.querySelectorAll(".reveal").forEach((element) => element.classList.add("visible"));
+    }
+
+    document.querySelectorAll("[data-copy]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(button.dataset.copy);
+          const previous = button.textContent;
+          button.textContent = "Copied";
+          window.setTimeout(() => { button.textContent = previous; }, 1600);
+        } catch {
+          button.textContent = "Select below";
+        }
+      });
+    });
+  </script>
+</body>
+</html>

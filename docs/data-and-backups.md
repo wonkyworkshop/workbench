@@ -18,9 +18,9 @@ In production, the server data directory is the source of truth:
 └── uploads/                   # temporary upload staging
 ```
 
-`auth.json` contains the username and password hash. SQLite contains notebook
-records and attachment metadata. `attachments/` contains original bytes and
-generated video assets.
+`auth.json` contains the username, password hash, and configurable security and
+upload settings. SQLite contains notebook records and attachment metadata.
+`attachments/` contains original bytes and generated video assets.
 
 The browser also caches the most recent data snapshot in `localStorage` under
 `workbench:v2:data`. This is a convenience and recovery cache; it is not a
@@ -46,14 +46,15 @@ Rich session content is stored as Tiptap JSON.
 | Content | Limit |
 | --- | --- |
 | Browser development snapshot | About 3 MiB encoded JSON |
-| Photo after browser processing | 5 MiB |
-| Ordinary file selected in the UI | 10 MiB |
-| Decoded non-video attachment accepted by repository | 11 MiB |
-| Video upload | 250 MiB by default |
-| Backup upload | 1 GiB by default |
+| Photo after browser processing | 5 MiB by default (1–25 MiB) |
+| Ordinary file selected in the UI | 10 MiB by default (1–50 MiB) |
+| Video upload | 250 MiB by default (1–2048 MiB) |
+| Backup upload | 1 GiB by default (1–2048 MiB) |
 
 Photos are progressively resized and recompressed in the browser. Videos are
-uploaded directly and do not become data URLs.
+uploaded directly and do not become data URLs. Production limits are configured
+under **Settings & About → Upload limits**, persisted in `auth.json`, and also
+applied while restoring attachments from a backup.
 
 ## Application ZIP backup
 

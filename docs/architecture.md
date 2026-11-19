@@ -139,7 +139,8 @@ bcrypt. Session tokens:
 - are random 256-bit values;
 - exist only in server memory;
 - are sent in an HTTP-only, `SameSite=Strict` cookie;
-- expire after 24 hours;
+- expire after 30 days by default, with a configurable 1–365 day lifetime stored
+  in `auth.json`;
 - are lost when the process restarts.
 
 Mutating endpoints compare the request `Origin`, when supplied, with `Host`.

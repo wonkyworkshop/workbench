@@ -7,10 +7,10 @@ import { createTestData } from "../src/testFixtures.ts";
 
 const directories = [];
 
-async function repository() {
+async function repository(options) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "workbench-repository-"));
   directories.push(directory);
-  return createRepository(directory);
+  return createRepository(directory, options);
 }
 
 afterEach(async () => {
@@ -40,6 +40,26 @@ describe("SQLite repository", () => {
     await repo.replace(createTestData(), 0);
     await expect(repo.replace(createTestData(), 0)).rejects.toMatchObject({ code: "CONFLICT" });
     expect(repo.load().data.projects).toHaveLength(1);
+  });
+
+  it("enforces the current configured attachment limits", async () => {
+    let limits = { photo: 1, file: 1, video: 1, backup: 1 };
+    const repo = await repository({ getUploadLimitsMb: () => limits });
+    const data = createTestData();
+    const bytes = Buffer.alloc(1024 * 1024 + 1);
+    data.attachments[0] = {
+      ...data.attachments[0],
+      mime: "application/octet-stream",
+      size: bytes.length,
+      dataUrl: `data:application/octet-stream;base64,${bytes.toString("base64")}`
+    };
+    data.captures = data.captures.map(capture =>
+      capture.attachmentId === data.attachments[0].id ? { ...capture, kind: "file" } : capture
+    );
+
+    await expect(repo.replace(data, 0)).rejects.toThrow("configured upload limit");
+    limits = { ...limits, file: 2 };
+    await expect(repo.replace(data, 0)).resolves.toMatchObject({ revision: 1 });
   });
 
   it("restores a complete ZIP backup with original attachments", async () => {

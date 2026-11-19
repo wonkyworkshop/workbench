@@ -6,7 +6,8 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import JSZip from "jszip";
 
-const MAX_ATTACHMENT_BYTES = 11 * 1024 * 1024;
+const MEGABYTE = 1024 * 1024;
+const DEFAULT_UPLOAD_LIMITS_MB = { photo: 5, file: 10, video: 250, backup: 1024 };
 
 function emptyData() {
   return { projects: [], sessions: [], captures: [], attachments: [], milestones: [] };
@@ -79,13 +80,13 @@ function probeMedia(file) {
   });
 }
 
-function decodeDataUrl(dataUrl) {
+function decodeDataUrl(dataUrl, maximumBytes) {
   const comma = dataUrl.indexOf(",");
   if (!dataUrl.startsWith("data:") || comma < 0) throw new Error("Attachment data is invalid.");
   const descriptor = dataUrl.slice(0, comma);
   const payload = dataUrl.slice(comma + 1);
   const bytes = descriptor.includes(";base64") ? Buffer.from(payload, "base64") : Buffer.from(decodeURIComponent(payload));
-  if (bytes.length > MAX_ATTACHMENT_BYTES) throw new Error("An attachment exceeds the server size limit.");
+  if (bytes.length > maximumBytes) throw new Error("An attachment exceeds the configured upload limit.");
   return bytes;
 }
 
@@ -93,7 +94,8 @@ function json(value, fallback) {
   try { return JSON.parse(value); } catch { return fallback; }
 }
 
-export async function createRepository(dataDir) {
+export async function createRepository(dataDir, options = {}) {
+  const uploadLimitsMb = () => options.getUploadLimitsMb?.() ?? DEFAULT_UPLOAD_LIMITS_MB;
   const attachmentDir = path.join(dataDir, "attachments");
   await fsp.mkdir(attachmentDir, { recursive: true, mode: 0o700 });
   const database = new DatabaseSync(path.join(dataDir, "workbench.sqlite"));
@@ -200,12 +202,16 @@ export async function createRepository(dataDir) {
     const attachmentProjects = new Map(data.captures.flatMap(capture =>
       capture.attachmentId ? [[capture.attachmentId, capture.projectId]] : []
     ));
+    const attachmentKinds = new Map(data.captures.flatMap(capture =>
+      capture.attachmentId ? [[capture.attachmentId, capture.kind]] : []
+    ));
     const nextFiles = new Set();
     for (const attachment of data.attachments) {
       let name = existingFiles.get(attachment.id);
       if (typeof attachment.dataUrl === "string" && attachment.dataUrl.startsWith("data:")) {
         name = storedName(attachment, attachmentProjects.get(attachment.id) || "_unfiled");
-        const bytes = decodeDataUrl(attachment.dataUrl);
+        const limitMb = attachmentKinds.get(attachment.id) === "photo" ? uploadLimitsMb().photo : uploadLimitsMb().file;
+        const bytes = decodeDataUrl(attachment.dataUrl, limitMb * MEGABYTE);
         await fsp.mkdir(path.dirname(path.join(attachmentDir, name)), { recursive: true, mode: 0o700 });
         await fsp.writeFile(path.join(attachmentDir, name), bytes, { mode: 0o600 });
       }
@@ -384,6 +390,7 @@ export async function createRepository(dataDir) {
     if (manifest?.app !== "workbench-backup" || manifest?.version !== 2 || !manifest.data) throw new Error("This is not a supported Workbench ZIP backup.");
     const data = validateData(manifest.data);
     const attachmentProjects = new Map(data.captures.flatMap(capture => capture.attachmentId ? [[capture.attachmentId, capture.projectId]] : []));
+    const attachmentKinds = new Map(data.captures.flatMap(capture => capture.attachmentId ? [[capture.attachmentId, capture.kind]] : []));
     const stagingDir = path.join(dataDir, `.restore-${crypto.randomUUID()}`);
     const previousDir = path.join(dataDir, `.attachments-${crypto.randomUUID()}`);
     await fsp.mkdir(stagingDir, { recursive: true, mode: 0o700 });
@@ -393,7 +400,9 @@ export async function createRepository(dataDir) {
         const archived = archive.file(item.file);
         if (!archived) throw new Error(`Attachment “${item.name}” is missing from the backup.`);
         const bytes = await archived.async("nodebuffer");
-        const maximum = item.mime?.startsWith("video/") ? 250 * 1024 * 1024 : MAX_ATTACHMENT_BYTES;
+        const limits = uploadLimitsMb();
+        const kind = attachmentKinds.get(item.id);
+        const maximum = (kind === "video" || item.mime?.startsWith("video/") ? limits.video : kind === "photo" ? limits.photo : limits.file) * MEGABYTE;
         if (bytes.length > maximum) throw new Error(`Attachment “${item.name}” exceeds the restore size limit.`);
         const stored = storedName(item, attachmentProjects.get(item.id) || "_unfiled");
         const destination = path.join(stagingDir, stored);

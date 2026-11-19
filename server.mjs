@@ -13,31 +13,53 @@ const dataDir = process.env.WORKBENCH_DATA_DIR || path.join(root, ".workbench-da
 const authFile = path.join(dataDir, "auth.json");
 const uploadDir = path.join(dataDir, "uploads");
 const port = Number(process.env.PORT || 8080);
-const sessionLifetime = 24 * 60 * 60 * 1000;
+const dayInMilliseconds = 24 * 60 * 60 * 1000;
+const defaultSessionLifetimeDays = 30;
+const minimumSessionLifetimeDays = 1;
+const maximumSessionLifetimeDays = 365;
+const megabyte = 1024 * 1024;
+const uploadLimitRangesMb = {
+  photo: { minimum: 1, maximum: 25 },
+  file: { minimum: 1, maximum: 50 },
+  video: { minimum: 1, maximum: 2048 },
+  backup: { minimum: 1, maximum: 2048 }
+};
+const boundedUploadDefault = (key, value, fallback) => Number.isFinite(value)
+  ? Math.min(uploadLimitRangesMb[key].maximum, Math.max(uploadLimitRangesMb[key].minimum, Math.round(value)))
+  : fallback;
+const defaultUploadLimitsMb = {
+  photo: 5,
+  file: 10,
+  video: boundedUploadDefault("video", Number(process.env.WORKBENCH_VIDEO_MAX_BYTES || 250 * megabyte) / megabyte, 250),
+  backup: boundedUploadDefault("backup", Number(process.env.WORKBENCH_BACKUP_MAX_BYTES || 1024 * megabyte) / megabyte, 1024)
+};
 const cookieName = "workbench_session";
 const sessions = new Map();
 const attempts = new Map();
 const dummyHash = bcrypt.hashSync("workbench-dummy-password", 12);
 let setupInProgress = false;
+let activeUploadLimitsMb = { ...defaultUploadLimitsMb };
 
 await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
 await fs.mkdir(uploadDir, { recursive: true, mode: 0o700 });
-const repository = await createRepository(dataDir);
+const existingConfiguration = await credentials();
+if (existingConfiguration) activeUploadLimitsMb = { ...existingConfiguration.uploadLimitsMb };
+const repository = await createRepository(dataDir, { getUploadLimitsMb: () => activeUploadLimitsMb });
 const temporaryStorage = multer.diskStorage({
   destination: uploadDir,
   filename: (_request, _file, callback) => callback(null, crypto.randomBytes(24).toString("hex"))
 });
-const videoUpload = multer({
+const videoUpload = () => multer({
   storage: temporaryStorage,
-  limits: { files: 1, fileSize: Number(process.env.WORKBENCH_VIDEO_MAX_BYTES || 250 * 1024 * 1024) },
+  limits: { files: 1, fileSize: activeUploadLimitsMb.video * megabyte },
   fileFilter: (_request, file, callback) => {
     const accepted = file.mimetype.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(file.originalname);
     callback(accepted ? null : new Error("Only video files are accepted."), accepted);
   }
 });
-const backupUpload = multer({
+const backupUpload = () => multer({
   storage: temporaryStorage,
-  limits: { files: 1, fileSize: Number(process.env.WORKBENCH_BACKUP_MAX_BYTES || 1024 * 1024 * 1024) },
+  limits: { files: 1, fileSize: activeUploadLimitsMb.backup * megabyte },
   fileFilter: (_request, file, callback) => {
     const accepted = file.mimetype === "application/zip" || file.mimetype === "application/x-zip-compressed" || /\.zip$/i.test(file.originalname);
     callback(accepted ? null : new Error("Choose a Workbench ZIP backup."), accepted);
@@ -48,12 +70,32 @@ async function credentials() {
   try {
     const parsed = JSON.parse(await fs.readFile(authFile, "utf8"));
     if (typeof parsed.username !== "string" || typeof parsed.passwordHash !== "string") throw new Error("invalid");
+    if (parsed.sessionLifetimeDays === undefined) parsed.sessionLifetimeDays = defaultSessionLifetimeDays;
+    if (!validSessionLifetimeDays(parsed.sessionLifetimeDays)) throw new Error("invalid");
+    if (parsed.uploadLimitsMb === undefined) parsed.uploadLimitsMb = { ...defaultUploadLimitsMb };
+    if (!validUploadLimitsMb(parsed.uploadLimitsMb)) throw new Error("invalid");
     return parsed;
   } catch (error) {
     if (error?.code === "ENOENT") return null;
     console.error("Unable to read authentication configuration:", error);
     throw new Error("Authentication configuration is invalid.");
   }
+}
+
+function validSessionLifetimeDays(days) {
+  return Number.isInteger(days) && days >= minimumSessionLifetimeDays && days <= maximumSessionLifetimeDays;
+}
+
+function validUploadLimitsMb(limits) {
+  return limits && typeof limits === "object" && Object.entries(uploadLimitRangesMb).every(([key, range]) =>
+    Number.isInteger(limits[key]) && limits[key] >= range.minimum && limits[key] <= range.maximum
+  );
+}
+
+async function writeCredentials(configuration) {
+  const temporary = `${authFile}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
+  await fs.writeFile(temporary, JSON.stringify(configuration, null, 2), { mode: 0o600 });
+  await fs.rename(temporary, authFile);
 }
 
 function cookies(request) {
@@ -75,7 +117,7 @@ function currentSession(request) {
   return session;
 }
 
-function sessionCookie(request, token, maxAge = sessionLifetime) {
+function sessionCookie(request, token, maxAge) {
   const secure = request.secure || request.headers["x-forwarded-proto"] === "https";
   return [
     `${cookieName}=${encodeURIComponent(token)}`,
@@ -87,10 +129,11 @@ function sessionCookie(request, token, maxAge = sessionLifetime) {
   ].filter(Boolean).join("; ");
 }
 
-function createSession(request, response, username) {
+function createSession(request, response, username, lifetimeDays) {
   const token = crypto.randomBytes(32).toString("base64url");
-  sessions.set(token, { username, expiresAt: Date.now() + sessionLifetime });
-  response.setHeader("Set-Cookie", sessionCookie(request, token));
+  const lifetime = lifetimeDays * dayInMilliseconds;
+  sessions.set(token, { username, expiresAt: Date.now() + lifetime });
+  response.setHeader("Set-Cookie", sessionCookie(request, token, lifetime));
 }
 
 function sameOrigin(request, response, next) {
@@ -147,14 +190,21 @@ app.use(helmet({
     }
   }
 }));
-app.use(express.json({ limit: "24mb", type: "application/json" }));
+app.use(express.json({ limit: Number(process.env.WORKBENCH_JSON_MAX_BYTES || 80 * megabyte), type: "application/json" }));
 
 app.get("/api/auth/status", async (request, response) => {
   try {
-    const configured = Boolean(await credentials());
+    const configuration = await credentials();
+    const configured = Boolean(configuration);
     const session = currentSession(request);
     response.setHeader("Cache-Control", "no-store");
-    response.json({ configured, authenticated: Boolean(session), username: session?.username });
+    response.json({
+      configured,
+      authenticated: Boolean(session),
+      username: session?.username,
+      sessionLifetimeDays: session ? configuration?.sessionLifetimeDays : undefined,
+      uploadLimitsMb: session ? configuration?.uploadLimitsMb : undefined
+    });
   } catch {
     response.status(500).json({ error: "Authentication configuration could not be loaded." });
   }
@@ -170,11 +220,12 @@ app.post("/api/auth/setup", sameOrigin, async (request, response) => {
     if (username.length < 3 || username.length > 64) return response.status(400).json({ error: "Username must be between 3 and 64 characters." });
     if (password.length < 12 || password.length > 200) return response.status(400).json({ error: "Password must be between 12 and 200 characters." });
     const passwordHash = await bcrypt.hash(password, 12);
-    const temporary = `${authFile}.${process.pid}.tmp`;
-    await fs.writeFile(temporary, JSON.stringify({ version: 1, username, passwordHash, createdAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
-    await fs.rename(temporary, authFile);
-    createSession(request, response, username);
-    response.status(201).json({ authenticated: true, username });
+    const sessionLifetimeDays = defaultSessionLifetimeDays;
+    const uploadLimitsMb = { ...defaultUploadLimitsMb };
+    await writeCredentials({ version: 1, username, passwordHash, sessionLifetimeDays, uploadLimitsMb, createdAt: new Date().toISOString() });
+    activeUploadLimitsMb = uploadLimitsMb;
+    createSession(request, response, username, sessionLifetimeDays);
+    response.status(201).json({ authenticated: true, username, sessionLifetimeDays, uploadLimitsMb });
   } catch (error) {
     console.error("Setup failed:", error);
     response.status(500).json({ error: "Workbench could not save its authentication configuration." });
@@ -198,8 +249,8 @@ app.post("/api/auth/login", sameOrigin, async (request, response) => {
       return response.status(401).json({ error: "Username or password is incorrect." });
     }
     attempts.delete(ip);
-    createSession(request, response, configured.username);
-    response.json({ authenticated: true, username: configured.username });
+    createSession(request, response, configured.username, configured.sessionLifetimeDays);
+    response.json({ authenticated: true, username: configured.username, sessionLifetimeDays: configured.sessionLifetimeDays, uploadLimitsMb: configured.uploadLimitsMb });
   } catch (error) {
     console.error("Login failed:", error);
     response.status(500).json({ error: "Workbench could not complete sign in." });
@@ -211,6 +262,42 @@ app.post("/api/auth/logout", sameOrigin, (request, response) => {
   if (token) sessions.delete(token);
   response.setHeader("Set-Cookie", sessionCookie(request, "", 0));
   response.status(204).end();
+});
+
+app.put("/api/auth/settings", requireAuth, sameOrigin, async (request, response) => {
+  const sessionLifetimeDays = request.body?.sessionLifetimeDays;
+  const uploadLimitsMb = request.body?.uploadLimitsMb;
+  const changesSessionLifetime = sessionLifetimeDays !== undefined;
+  const changesUploadLimits = uploadLimitsMb !== undefined;
+  if (!changesSessionLifetime && !changesUploadLimits) {
+    return response.status(400).json({ error: "No authentication settings were supplied." });
+  }
+  if (changesSessionLifetime && !validSessionLifetimeDays(sessionLifetimeDays)) {
+    return response.status(400).json({ error: `Session lifetime must be a whole number between ${minimumSessionLifetimeDays} and ${maximumSessionLifetimeDays} days.` });
+  }
+  if (changesUploadLimits && !validUploadLimitsMb(uploadLimitsMb)) {
+    return response.status(400).json({ error: "Upload limits are outside the supported range." });
+  }
+  try {
+    const configured = await credentials();
+    if (!configured) return response.status(409).json({ error: "Workbench has not been configured yet." });
+    const next = {
+      ...configured,
+      ...(changesSessionLifetime ? { sessionLifetimeDays } : {}),
+      ...(changesUploadLimits ? { uploadLimitsMb } : {})
+    };
+    await writeCredentials(next);
+    if (changesUploadLimits) activeUploadLimitsMb = { ...uploadLimitsMb };
+
+    const token = cookies(request)[cookieName];
+    const lifetime = next.sessionLifetimeDays * dayInMilliseconds;
+    sessions.set(token, { username: request.workbenchUser, expiresAt: Date.now() + lifetime });
+    response.setHeader("Set-Cookie", sessionCookie(request, token, lifetime));
+    response.json({ sessionLifetimeDays: next.sessionLifetimeDays, uploadLimitsMb: next.uploadLimitsMb });
+  } catch (error) {
+    console.error("Authentication settings update failed:", error);
+    response.status(500).json({ error: "Authentication settings could not be saved." });
+  }
 });
 
 app.get("/api/data", requireAuth, (_request, response) => {
@@ -233,10 +320,10 @@ app.put("/api/data", requireAuth, sameOrigin, async (request, response) => {
 });
 
 app.post("/api/videos", requireAuth, sameOrigin, (request, response) => {
-  videoUpload.single("video")(request, response, async uploadError => {
+  videoUpload().single("video")(request, response, async uploadError => {
     if (uploadError) {
       const tooLarge = uploadError.code === "LIMIT_FILE_SIZE";
-      return response.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Video exceeds the 250 MB limit." : uploadError.message || "Video upload failed." });
+      return response.status(tooLarge ? 413 : 400).json({ error: tooLarge ? `Video exceeds the ${activeUploadLimitsMb.video} MB limit.` : uploadError.message || "Video upload failed." });
     }
     if (!request.file) return response.status(400).json({ error: "Choose a video to upload." });
     const expected = request.get("if-match");
@@ -298,10 +385,10 @@ app.get("/api/backup", requireAuth, async (_request, response) => {
 });
 
 app.post("/api/backup/import", requireAuth, sameOrigin, (request, response) => {
-  backupUpload.single("backup")(request, response, async uploadError => {
+  backupUpload().single("backup")(request, response, async uploadError => {
     if (uploadError) {
       const tooLarge = uploadError.code === "LIMIT_FILE_SIZE";
-      return response.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Backup exceeds the server restore limit." : uploadError.message || "Backup upload failed." });
+      return response.status(tooLarge ? 413 : 400).json({ error: tooLarge ? `Backup exceeds the ${activeUploadLimitsMb.backup} MB restore limit.` : uploadError.message || "Backup upload failed." });
     }
     if (!request.file) return response.status(400).json({ error: "Choose a Workbench ZIP backup." });
     const expected = request.get("if-match");

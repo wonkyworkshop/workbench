@@ -41,9 +41,18 @@ valid session.
 {
   "configured": true,
   "authenticated": true,
-  "username": "owner"
+  "username": "owner",
+  "sessionLifetimeDays": 30,
+  "uploadLimitsMb": {
+    "photo": 5,
+    "file": 10,
+    "video": 250,
+    "backup": 1024
+  }
 }
 ```
+
+Authentication and upload settings are returned only for an authenticated request.
 
 ### `POST /api/auth/setup`
 
@@ -61,12 +70,42 @@ Returns `201 Created`, writes the account configuration, and starts a session.
 
 ### `POST /api/auth/login`
 
-Public. Accepts the same JSON fields as setup and starts a 24-hour session.
+Public. Accepts the same JSON fields as setup and starts a session using the
+configured lifetime (30 days by default).
+
 Returns `429` after too many failed attempts from the same IP.
 
 ### `POST /api/auth/logout`
 
 Clears the current in-memory session and cookie. Returns `204 No Content`.
+
+### `PUT /api/auth/settings`
+
+Protected. Changes authentication or upload settings and renews the current
+session. Either setting may be supplied independently.
+
+```json
+{
+  "sessionLifetimeDays": 30
+}
+```
+
+The lifetime must be a whole number from 1 to 365 days. The value is persisted
+in `auth.json`.
+
+```json
+{
+  "uploadLimitsMb": {
+    "photo": 5,
+    "file": 10,
+    "video": 250,
+    "backup": 1024
+  }
+}
+```
+
+Upload limits are whole megabyte values. Supported ranges are 1–25 MB for
+photos, 1–50 MB for files, and 1–2048 MB for videos and backup imports.
 
 ## Data
 

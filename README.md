@@ -64,7 +64,8 @@ The first browser to open a new deployment receives a one-time setup screen for
 creating the single username and password. The password is hashed with bcrypt.
 Mount `/data` persistently: it contains `auth.json`, `workbench.sqlite`, SQLite
 journal files and the `attachments/<notebook-id>/` directories. Login sessions use random
-HTTP-only, SameSite cookies and expire after 24 hours. Failed logins are throttled.
+HTTP-only, SameSite cookies and expire after 30 days by default. The lifetime can
+be set from 1 to 365 days under Settings & About. Failed logins are throttled.
 
 Production deployments should be placed behind an HTTPS reverse proxy. Set
 `TRUST_PROXY=1` when TLS terminates at that proxy so secure cookies are issued.
@@ -88,12 +89,12 @@ Each notebook also has an **Export ZIP** action. Its archive contains a
 `notebook.json` manifest with the notebook, sessions, captures, milestones and
 attachment metadata, plus the original stored attachment bytes under `files/`.
 
-Photos are progressively resized and recompressed in the browser to fit within
-5 MB; ordinary files are limited to 10 MB. Videos up to 250 MB are streamed
+Photos are progressively resized and recompressed in the browser with a default
+5 MB limit; ordinary files default to 10 MB. Videos default to 250 MB and are streamed
 directly to the server. FFmpeg preserves the original and generates an H.264/AAC
 MP4 playback copy plus a JPEG thumbnail, allowing iPhone videos to play in
-desktop browsers. The server accepts up to 11 MB of decoded JSON attachment
-content. The backend
+desktop browsers. Photo, file, video, and backup upload limits can be changed
+under Settings & About. The backend
 allows the same notebook data to be opened from another authenticated browser,
 but does not provide real-time
 collaborative merging, multi-user accounts, or general-purpose large-file storage.

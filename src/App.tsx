@@ -13,13 +13,18 @@ import {
   Hammer, Heart, Home, Layers, Lightbulb, List, ListOrdered, LogIn, Menu, MoreHorizontal, Music,
   Pencil, Plus, Quote, RefreshCw, Rocket, Search, Settings, Star, Trash2, Upload, Video, Wrench, X, Cpu
 } from "lucide-react";
-import { useAuth } from "./Auth";
+import { useAuth, type UploadLimitsMb } from "./Auth";
 import { emptyData, plainText, removeNotebook, removeSession, uid, type Capture, type Milestone, type Project, type RichDoc, type Session, type WorkbenchData } from "./domain";
 import { loadData, saveData, validateEnvelope } from "./storage";
 
 type SaveState = "saved" | "saving" | "error" | "temporary";
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
-const FILE_MAX_BYTES = 10 * 1024 * 1024;
+const MEGABYTE = 1024 * 1024;
+const UPLOAD_LIMIT_RANGES_MB: Record<keyof UploadLimitsMb, { minimum: number; maximum: number }> = {
+  photo: { minimum: 1, maximum: 25 },
+  file: { minimum: 1, maximum: 50 },
+  video: { minimum: 1, maximum: 2048 },
+  backup: { minimum: 1, maximum: 2048 }
+};
 const isoNow = () => new Date().toISOString();
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (date: string, compact = false) => new Intl.DateTimeFormat("en-GB", compact
@@ -845,6 +850,7 @@ function AllCaptures({ data }: WbProps) {
 }
 
 function CaptureDialog({ data, update, uploadVideo, close }: WbProps & { close: () => void }) {
+  const { uploadLimitsMb } = useAuth();
   const open = data.sessions.find(s => s.status === "open");
   const [sessionId, setSessionId] = useState(open?.id ?? "");
   const [kind, setKind] = useState<"note" | "decision" | "photo" | "video" | "file">("note");
@@ -857,18 +863,19 @@ function CaptureDialog({ data, update, uploadVideo, close }: WbProps & { close: 
     const input = event.currentTarget;
     const file = input.files?.[0]; if (!file) return;
     if (kind === "video") {
-      if (file.size > 250 * 1024 * 1024) setError("Please choose a video under 250 MB.");
+      if (file.size > uploadLimitsMb.video * MEGABYTE) setError(`Please choose a video under ${uploadLimitsMb.video} MB.`);
       else { setVideoFile(file); setError(""); }
       input.value = "";
       return;
     }
-    if (kind === "photo" && file.size > 30 * 1024 * 1024) { setError("Please choose a photo under 30 MB so it can be processed safely."); input.value = ""; return; }
-    if (kind === "file" && file.size > FILE_MAX_BYTES) { setError("Please choose a file under 10 MB."); input.value = ""; return; }
+    const maximumPhotoSourceMb = uploadLimitsMb.photo * 6;
+    if (kind === "photo" && file.size > maximumPhotoSourceMb * MEGABYTE) { setError(`Please choose a photo under ${maximumPhotoSourceMb} MB so it can be processed safely.`); input.value = ""; return; }
+    if (kind === "file" && file.size > uploadLimitsMb.file * MEGABYTE) { setError(`Please choose a file under ${uploadLimitsMb.file} MB.`); input.value = ""; return; }
     setProcessing(true);
     try {
       if (kind === "photo") {
-        const processed = await processPhoto(file);
-        if (processed.size > PHOTO_MAX_BYTES) { setError("This photo could not be compressed under 5 MB. Try a smaller image."); return; }
+        const processed = await processPhoto(file, uploadLimitsMb.photo * MEGABYTE);
+        if (processed.size > uploadLimitsMb.photo * MEGABYTE) { setError(`This photo could not be compressed under ${uploadLimitsMb.photo} MB. Try a smaller image.`); return; }
         setPicked(processed); setError(""); return;
       }
       const dataUrl = await fileToDataUrl(file);
@@ -915,8 +922,8 @@ function CaptureDialog({ data, update, uploadVideo, close }: WbProps & { close: 
     <div className="capture-tabs">{(["note", "decision", "photo", "video", "file"] as const).map(k => <button key={k} disabled={uploading} className={kind === k ? "active" : ""} onClick={() => { setKind(k); setPicked(null); setVideoFile(null); setError(""); }}>{k === "note" ? <FileText /> : k === "decision" ? <Bookmark /> : k === "photo" ? <Camera /> : k === "video" ? <Video /> : <File />}<span>{k[0].toUpperCase() + k.slice(1)}</span></button>)}</div>
     {kind === "note" || kind === "decision" ? <label>{kind === "decision" ? "Decision" : "Quick note"}<textarea value={text} onChange={e => setText(e.target.value)} placeholder={kind === "decision" ? "What did you decide, and why?" : "What just happened?"} /></label> :
       <div className="file-picker">
-        {kind === "video" ? <div className="picker-placeholder video-picker">{uploading ? <><span className="auth-button-spinner processing-spinner" /><strong>{uploadProgress < 100 ? `Uploading… ${uploadProgress}%` : "Preparing playback video…"}</strong><span>{uploadProgress < 100 ? "Keep this window open" : "Creating a compatible MP4 and thumbnail"}</span></> : videoFile ? <><Video /><strong>{videoFile.name}</strong><span>{fileSize(videoFile.size)}</span></> : <><Video /><strong>Choose or record a video</strong><span>Up to 250 MB</span></>}</div> :
-          picked && picked.mime.startsWith("image/") ? <img src={picked.dataUrl} alt="Preview" /> : <div className="picker-placeholder">{processing ? <><span className="auth-button-spinner processing-spinner" /><strong>Optimizing photo…</strong><span>This may take a moment</span></> : picked ? <><File /><strong>{picked.name}</strong><span>{fileSize(picked.size)}</span></> : <><Upload /><strong>Choose a {kind}</strong><span>{kind === "photo" ? "Optimized automatically up to 5 MB" : "Up to 10 MB"}</span></>}</div>}
+        {kind === "video" ? <div className="picker-placeholder video-picker">{uploading ? <><span className="auth-button-spinner processing-spinner" /><strong>{uploadProgress < 100 ? `Uploading… ${uploadProgress}%` : "Preparing playback video…"}</strong><span>{uploadProgress < 100 ? "Keep this window open" : "Creating a compatible MP4 and thumbnail"}</span></> : videoFile ? <><Video /><strong>{videoFile.name}</strong><span>{fileSize(videoFile.size)}</span></> : <><Video /><strong>Choose or record a video</strong><span>Up to {uploadLimitsMb.video} MB</span></>}</div> :
+          picked && picked.mime.startsWith("image/") ? <img src={picked.dataUrl} alt="Preview" /> : <div className="picker-placeholder">{processing ? <><span className="auth-button-spinner processing-spinner" /><strong>Optimizing photo…</strong><span>This may take a moment</span></> : picked ? <><File /><strong>{picked.name}</strong><span>{fileSize(picked.size)}</span></> : <><Upload /><strong>Choose a {kind}</strong><span>{kind === "photo" ? `Optimized automatically up to ${uploadLimitsMb.photo} MB` : `Up to ${uploadLimitsMb.file} MB`}</span></>}</div>}
         {kind === "photo" || kind === "video" ? <div className="media-input-actions">
           <label className={`secondary file-input ${processing || uploading ? "disabled" : ""}`}>{processing ? "Processing…" : uploading ? "Uploading…" : kind === "photo" ? "Take photo" : "Record video"}<input type="file" disabled={processing || uploading} accept={kind === "photo" ? "image/*" : "video/*"} capture="environment" onChange={choose} /></label>
           <label className={`secondary file-input ${processing || uploading ? "disabled" : ""}`}>Choose existing<input type="file" disabled={processing || uploading} accept={kind === "photo" ? "image/*" : "video/*"} onChange={choose} /></label>
@@ -942,8 +949,8 @@ function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob>
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Image encoding failed.")), "image/jpeg", quality));
 }
 
-async function processPhoto(file: globalThis.File): Promise<{ name: string; mime: string; size: number; dataUrl: string }> {
-  const targetBytes = 4.8 * 1024 * 1024;
+async function processPhoto(file: globalThis.File, maximumBytes: number): Promise<{ name: string; mime: string; size: number; dataUrl: string }> {
+  const targetBytes = Math.floor(maximumBytes * .96);
   const objectUrl = URL.createObjectURL(file);
   const image = new window.Image();
   try {
@@ -1116,7 +1123,23 @@ function NotebookAppearance({ icon, color, setIcon, setColor }: {
 
 function SettingsPage({ data, setData, importBackup, saveState, saveMessage }: WbProps) {
   const fileRef = useRef<HTMLInputElement>(null); const [message, setMessage] = useState(""); const [importing, setImporting] = useState(false);
-  const { username, logout } = useAuth();
+  const { username, sessionLifetimeDays, uploadLimitsMb, updateSessionLifetime, updateUploadLimits, logout } = useAuth();
+  const [sessionDays, setSessionDays] = useState(String(sessionLifetimeDays));
+  const [savingSession, setSavingSession] = useState(false);
+  const [uploadLimitValues, setUploadLimitValues] = useState<Record<keyof UploadLimitsMb, string>>(() => ({
+    photo: String(uploadLimitsMb.photo),
+    file: String(uploadLimitsMb.file),
+    video: String(uploadLimitsMb.video),
+    backup: String(uploadLimitsMb.backup)
+  }));
+  const [savingUploadLimits, setSavingUploadLimits] = useState(false);
+  useEffect(() => setSessionDays(String(sessionLifetimeDays)), [sessionLifetimeDays]);
+  useEffect(() => setUploadLimitValues({
+    photo: String(uploadLimitsMb.photo),
+    file: String(uploadLimitsMb.file),
+    video: String(uploadLimitsMb.video),
+    backup: String(uploadLimitsMb.backup)
+  }), [uploadLimitsMb]);
   const buildDate = new Date(import.meta.env.VITE_BUILT_AT);
   const builtAt = Number.isNaN(buildDate.getTime()) ? import.meta.env.VITE_BUILT_AT : buildDate.toLocaleString();
   const exportData = async () => {
@@ -1134,6 +1157,7 @@ function SettingsPage({ data, setData, importBackup, saveState, saveMessage }: W
     const file = event.target.files?.[0]; if (!file) return;
     try {
       if (/\.zip$/i.test(file.name) || file.type.includes("zip")) {
+        if (file.size > uploadLimitsMb.backup * MEGABYTE) throw new Error(`Backup exceeds the ${uploadLimitsMb.backup} MB upload limit.`);
         if (!confirm("Replace all current server data with this Workbench ZIP backup? This cannot be undone.")) return;
         setImporting(true);
         setMessage("Uploading backup…");
@@ -1147,6 +1171,51 @@ function SettingsPage({ data, setData, importBackup, saveState, saveMessage }: W
     } catch (e) { setMessage(e instanceof Error ? e.message : "That backup could not be imported."); }
     finally { setImporting(false); event.target.value = ""; }
   };
+  const saveSessionLifetime = async () => {
+    const days = Number(sessionDays);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      setMessage("Session lifetime must be a whole number between 1 and 365 days.");
+      return;
+    }
+    setSavingSession(true);
+    try {
+      await updateSessionLifetime(days);
+      setSessionDays(String(days));
+      setMessage(`Session lifetime updated to ${days} day${days === 1 ? "" : "s"}.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Authentication settings could not be saved.");
+    } finally {
+      setSavingSession(false);
+    }
+  };
+  const saveUploadLimits = async () => {
+    const limits = Object.fromEntries(Object.entries(uploadLimitValues).map(([key, value]) => [key, Number(value)])) as unknown as UploadLimitsMb;
+    const invalid = (Object.keys(UPLOAD_LIMIT_RANGES_MB) as Array<keyof UploadLimitsMb>).find(key => {
+      const range = UPLOAD_LIMIT_RANGES_MB[key];
+      return !Number.isInteger(limits[key]) || limits[key] < range.minimum || limits[key] > range.maximum;
+    });
+    if (invalid) {
+      const range = UPLOAD_LIMIT_RANGES_MB[invalid];
+      setMessage(`${invalid[0].toUpperCase() + invalid.slice(1)} limit must be a whole number between ${range.minimum} and ${range.maximum} MB.`);
+      return;
+    }
+    setSavingUploadLimits(true);
+    try {
+      await updateUploadLimits(limits);
+      setUploadLimitValues({
+        photo: String(limits.photo),
+        file: String(limits.file),
+        video: String(limits.video),
+        backup: String(limits.backup)
+      });
+      setMessage("Upload limits updated.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Upload limits could not be saved.");
+    } finally {
+      setSavingUploadLimits(false);
+    }
+  };
+  const uploadLimitsChanged = (Object.keys(uploadLimitValues) as Array<keyof UploadLimitsMb>).some(key => uploadLimitValues[key] !== String(uploadLimitsMb[key]));
   return <div className="page settings-page"><PageHeader title="Settings & About" eyebrow="Workbench" />
     <section className="settings-section software-info"><h2>Software information</h2><dl className="build-details">
       <div><dt>Version</dt><dd>v{import.meta.env.VITE_APP_VERSION}</dd></div>
@@ -1156,7 +1225,30 @@ function SettingsPage({ data, setData, importBackup, saveState, saveMessage }: W
       <div><dt>Data schema</dt><dd>v{import.meta.env.VITE_DATA_SCHEMA_VERSION}</dd></div>
       <div><dt>Persistence</dt><dd><SaveIndicator state={saveState} message={saveMessage} /></dd></div>
     </dl></section>
-    <section className="settings-section"><h2>Security</h2><div className="setting-row"><div><h3>Signed in as {username}</h3><p>The server account protects this deployment. Sessions expire automatically after 24 hours.</p></div><button className="secondary" onClick={() => void logout()}><LogIn /> Sign out</button></div></section>
+    <section className="settings-section"><h2>Security</h2>
+      <div className="setting-row"><div><h3>Signed in as {username}</h3><p>The server account protects this deployment.</p></div><button className="secondary" onClick={() => void logout()}><LogIn /> Sign out</button></div>
+      <div className="setting-row"><div><h3>Session lifetime</h3><p>Stay signed in for this many days. Saving also renews the current session.</p></div>
+        <form className="session-duration-control" onSubmit={event => { event.preventDefault(); void saveSessionLifetime(); }}>
+          <label><span className="sr-only">Session lifetime in days</span><input type="number" min="1" max="365" step="1" value={sessionDays} onChange={event => setSessionDays(event.target.value)} /><span>days</span></label>
+          <button className="secondary" disabled={savingSession || sessionDays === String(sessionLifetimeDays)}>{savingSession ? "Saving…" : "Save"}</button>
+        </form>
+      </div>
+    </section>
+    <section className="settings-section"><h2>Upload limits</h2>
+      <p className="settings-section-intro">Maximum size for each uploaded item. Limits apply immediately and are stored with the server configuration.</p>
+      <form className="upload-limits-form" onSubmit={event => { event.preventDefault(); void saveUploadLimits(); }}>
+        {([
+          ["photo", "Processed photos", "Photos are resized and compressed before upload."],
+          ["file", "Files", "Maximum size for an ordinary attached file."],
+          ["video", "Videos", "Maximum size for a recorded or selected video."],
+          ["backup", "Backup imports", "Maximum size for an uploaded ZIP backup."]
+        ] as const).map(([key, label, description]) => <label className="upload-limit-field" key={key}>
+          <span><strong>{label}</strong><small>{description}</small></span>
+          <span><input type="number" min={UPLOAD_LIMIT_RANGES_MB[key].minimum} max={UPLOAD_LIMIT_RANGES_MB[key].maximum} step="1" value={uploadLimitValues[key]} onChange={event => setUploadLimitValues(values => ({ ...values, [key]: event.target.value }))} /><em>MB</em></span>
+        </label>)}
+        <div className="upload-limits-actions"><button className="secondary" disabled={savingUploadLimits || !uploadLimitsChanged}>{savingUploadLimits ? "Saving…" : "Save upload limits"}</button></div>
+      </form>
+    </section>
     <section className="settings-section"><h2>Backup & transfer</h2><div className="setting-row"><div><h3>Export backup</h3><p>Download a ZIP containing notebook data and every original attachment, including videos.</p></div><button className="secondary" onClick={() => void exportData()}><Download /> Export ZIP</button></div><div className="setting-row"><div><h3>Import backup</h3><p>Restore a complete Workbench ZIP, or import an earlier JSON backup.</p></div><button className="secondary" disabled={importing} onClick={() => fileRef.current?.click()}><Import /> {importing ? "Importing…" : "Import backup"}</button><input ref={fileRef} type="file" accept=".zip,application/zip,.json,application/json" hidden onChange={importData} /></div></section>
     {message && <div className="settings-message">{message}</div>}
   </div>;
