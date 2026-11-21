@@ -75,6 +75,28 @@ The source commit defaults to `git rev-parse HEAD`. Set
 `VITE_SOURCE_COMMIT` for a direct build or `WORKBENCH_SOURCE_COMMIT` when using
 `scripts/docker-build.sh` to override it.
 
+## Releases
+
+Forgejo Actions runs `npm test` and `npm run build` for every branch push and
+pull request. Releases use semantic tags and require the tag to match the
+version in `package.json`:
+
+```sh
+npm version 0.2.0
+git push && git push --tags
+```
+
+A tag such as `v0.2.0` publishes the container as `0.2.0`, `0.2`, `0`, and
+`latest` in the Forgejo package registry, then creates a Forgejo release.
+Prerelease tags such as `v0.2.0-rc.1` publish only their exact version and are
+marked as prereleases. Release notes are generated from Conventional Commit
+subjects (`feat:`, `fix:`, `docs:`, and similar); breaking changes use `!` or a
+`BREAKING CHANGE:` footer. Clear commit subjects produce more useful notes.
+
+The release runner must have Docker access. Forgejo's temporary workflow token
+is used for both the package registry and release API, so no repository secret
+is required.
+
 ## Code organization
 
 - Keep domain relationships and reusable transformations in `src/domain.ts`.

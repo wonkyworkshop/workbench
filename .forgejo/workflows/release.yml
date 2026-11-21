@@ -1,0 +1,144 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+concurrency:
+  group: release-${{ forgejo.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Publish ${{ forgejo.ref_name }}
+    runs-on: docker
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: https://code.forgejo.org/actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: https://code.forgejo.org/actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Validate release version
+        run: |
+          set -eu
+          version="${FORGEJO_REF_NAME#v}"
+          package_version="$(node --input-type=module -e "import pkg from './package.json' with { type: 'json' }; process.stdout.write(pkg.version)")"
+          if ! node -e 'process.exit(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(process.argv[1]) ? 0 : 1)' "$FORGEJO_REF_NAME"; then
+            echo "Tag $FORGEJO_REF_NAME is not a semantic version such as v1.2.3" >&2
+            exit 1
+          fi
+          if [ "$version" != "$package_version" ]; then
+            echo "Tag $FORGEJO_REF_NAME does not match package.json version $package_version" >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Prepare image metadata
+        id: image
+        run: |
+          set -eu
+          registry="${FORGEJO_SERVER_URL#https://}"
+          registry="${registry#http://}"
+          image="$(printf '%s/%s' "$registry" "$FORGEJO_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          version="${FORGEJO_REF_NAME#v}"
+          prerelease=false
+          case "$version" in
+            *-*) prerelease=true ;;
+          esac
+          printf 'registry=%s\nimage=%s\nversion=%s\nprerelease=%s\n' \
+            "$registry" "$image" "$version" "$prerelease" >> "$FORGEJO_OUTPUT"
+
+      - name: Log in to Forgejo container registry
+        env:
+          REGISTRY: ${{ steps.image.outputs.registry }}
+        run: printf '%s' "$FORGEJO_TOKEN" | docker login "$REGISTRY" --username "$FORGEJO_ACTOR" --password-stdin
+
+      - name: Build and publish container
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          VERSION: ${{ steps.image.outputs.version }}
+          PRERELEASE: ${{ steps.image.outputs.prerelease }}
+        run: |
+          set -eu
+          docker build \
+            --build-arg "SOURCE_COMMIT=$FORGEJO_SHA" \
+            --label "org.opencontainers.image.source=$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$FORGEJO_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --tag "$IMAGE:$VERSION" .
+
+          tags="$VERSION"
+          if [ "$PRERELEASE" = false ]; then
+            major_minor="${VERSION%.*}"
+            major="${VERSION%%.*}"
+            docker tag "$IMAGE:$VERSION" "$IMAGE:$major_minor"
+            docker tag "$IMAGE:$VERSION" "$IMAGE:$major"
+            docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
+            tags="$tags $major_minor $major latest"
+          fi
+
+          for tag in $tags; do
+            docker push "$IMAGE:$tag"
+          done
+
+      - name: Generate release notes
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: node scripts/generate-release-notes.mjs "$FORGEJO_REF_NAME" "$FORGEJO_SERVER_URL" "$FORGEJO_REPOSITORY" "$IMAGE" > release-notes.md
+
+      - name: Create or update Forgejo release
+        env:
+          PRERELEASE: ${{ steps.image.outputs.prerelease }}
+        run: |
+          set -eu
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            writeFileSync("release.json", JSON.stringify({
+              tag_name: process.env.FORGEJO_REF_NAME,
+              name: `Workbench ${process.env.FORGEJO_REF_NAME}`,
+              body: readFileSync("release-notes.md", "utf8"),
+              draft: false,
+              prerelease: process.env.PRERELEASE === "true"
+            }));
+          '
+
+          release_url="$FORGEJO_API_URL/repos/$FORGEJO_REPOSITORY/releases"
+          status="$(curl --silent --output existing-release.json --write-out '%{http_code}' \
+            --header "Authorization: token $FORGEJO_TOKEN" \
+            "$release_url/tags/$FORGEJO_REF_NAME")"
+
+          if [ "$status" = 200 ]; then
+            release_id="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; process.stdout.write(String(JSON.parse(readFileSync('existing-release.json')).id))")"
+            curl --fail-with-body --request PATCH \
+              --header "Authorization: token $FORGEJO_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data-binary @release.json \
+              "$release_url/$release_id"
+          elif [ "$status" = 404 ]; then
+            curl --fail-with-body --request POST \
+              --header "Authorization: token $FORGEJO_TOKEN" \
+              --header "Content-Type: application/json" \
+              --data-binary @release.json \
+              "$release_url"
+          else
+            echo "Could not query existing release (HTTP $status)" >&2
+            cat existing-release.json >&2
+            exit 1
+          fi
