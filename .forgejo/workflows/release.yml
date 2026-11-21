@@ -75,10 +75,10 @@ jobs:
 
       - name: Verify package credentials
         env:
-          PACKAGE_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
+          WORKFLOW_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}
         run: |
-          if [ -z "$PACKAGE_TOKEN" ]; then
-            echo "Add a PACKAGE_TOKEN repository secret containing a Forgejo token with write:package scope." >&2
+          if [ -z "$WORKFLOW_TOKEN" ]; then
+            echo "Add a WORKFLOW_TOKEN Actions secret containing a Forgejo token with write:package scope." >&2
             exit 1
           fi
 
@@ -90,7 +90,7 @@ jobs:
           tag: ${{ steps.image.outputs.version }}
           tag_with_latest: ${{ steps.image.outputs.prerelease == 'false' }}
           username: ${{ forgejo.repository_owner }}
-          password: ${{ secrets.PACKAGE_TOKEN }}
+          password: ${{ secrets.WORKFLOW_TOKEN }}
           extra_args: >-
             --build-arg SOURCE_COMMIT=${{ forgejo.sha }}
             --label org.opencontainers.image.source=${{ forgejo.server_url }}/${{ forgejo.repository }}

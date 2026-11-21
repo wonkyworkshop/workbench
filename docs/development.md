@@ -94,9 +94,9 @@ subjects (`feat:`, `fix:`, `docs:`, and similar); breaking changes use `!` or a
 `BREAKING CHANGE:` footer. Clear commit subjects produce more useful notes.
 
 The release workflow uses a commit-pinned Kaniko action to build and publish the
-container without exposing a Docker daemon to the job. Add a repository Actions
-secret named `PACKAGE_TOKEN` containing a Forgejo access token owned by the
-repository owner with `write:package` scope. Package-scoped tokens cannot be
+container without exposing a Docker daemon to the job. Add an Actions secret
+named `WORKFLOW_TOKEN` containing a Forgejo access token owned by the repository
+owner with `write:package` scope. Package-scoped tokens cannot be
 restricted to specific repositories in Forgejo, so select all repositories and
 grant no unrelated scopes. The temporary workflow token remains responsible
 for creating the Forgejo release.
