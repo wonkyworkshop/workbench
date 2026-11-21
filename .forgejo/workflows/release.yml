@@ -73,6 +73,15 @@ jobs:
             "$registry" "$repository" "$image" "$version" "$prerelease" \
             "$additional_destinations" >> "$FORGEJO_OUTPUT"
 
+      - name: Verify package credentials
+        env:
+          PACKAGE_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
+        run: |
+          if [ -z "$PACKAGE_TOKEN" ]; then
+            echo "Add a PACKAGE_TOKEN repository secret containing a Forgejo token with write:package scope." >&2
+            exit 1
+          fi
+
       - name: Build and publish container
         uses: https://github.com/aevea/action-kaniko@be5ce625a52485739db88cc75ebb8a9f8d269bd4
         with:
@@ -80,8 +89,8 @@ jobs:
           image: ${{ steps.image.outputs.repository }}
           tag: ${{ steps.image.outputs.version }}
           tag_with_latest: ${{ steps.image.outputs.prerelease == 'false' }}
-          username: ${{ forgejo.actor }}
-          password: ${{ forgejo.token }}
+          username: ${{ forgejo.repository_owner }}
+          password: ${{ secrets.PACKAGE_TOKEN }}
           extra_args: >-
             --build-arg SOURCE_COMMIT=${{ forgejo.sha }}
             --label org.opencontainers.image.source=${{ forgejo.server_url }}/${{ forgejo.repository }}
