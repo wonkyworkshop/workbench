@@ -56,68 +56,38 @@ jobs:
           set -eu
           registry="${FORGEJO_SERVER_URL#https://}"
           registry="${registry#http://}"
-          image="$(printf '%s/%s' "$registry" "$FORGEJO_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          repository="$(printf '%s' "$FORGEJO_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          image="$registry/$repository"
           version="${FORGEJO_REF_NAME#v}"
           prerelease=false
+          additional_destinations=
           case "$version" in
             *-*) prerelease=true ;;
+            *)
+              major_minor="${version%.*}"
+              major="${version%%.*}"
+              additional_destinations="--destination=$image:$major_minor --destination=$image:$major"
+              ;;
           esac
-          printf 'registry=%s\nimage=%s\nversion=%s\nprerelease=%s\n' \
-            "$registry" "$image" "$version" "$prerelease" >> "$FORGEJO_OUTPUT"
-
-      - name: Install Docker CLI
-        run: |
-          set -eu
-          case "$(uname -m)" in
-            x86_64) docker_arch=x86_64 ;;
-            aarch64 | arm64) docker_arch=aarch64 ;;
-            *) echo "Unsupported Docker CLI architecture: $(uname -m)" >&2; exit 1 ;;
-          esac
-          curl --fail --silent --show-error --location \
-            "https://download.docker.com/linux/static/stable/$docker_arch/docker-27.5.1.tgz" \
-            --output /tmp/docker.tgz
-          tar --extract --gzip --file /tmp/docker.tgz --directory /tmp
-          printf '%s\n' /tmp/docker >> "$FORGEJO_PATH"
-
-      - name: Verify Docker daemon access
-        run: |
-          if ! docker version; then
-            echo "The Forgejo runner must expose a Docker daemon using container.docker_host or DOCKER_HOST." >&2
-            exit 1
-          fi
-
-      - name: Log in to Forgejo container registry
-        env:
-          REGISTRY: ${{ steps.image.outputs.registry }}
-        run: printf '%s' "$FORGEJO_TOKEN" | docker login "$REGISTRY" --username "$FORGEJO_ACTOR" --password-stdin
+          printf 'registry=%s\nrepository=%s\nimage=%s\nversion=%s\nprerelease=%s\nadditional_destinations=%s\n' \
+            "$registry" "$repository" "$image" "$version" "$prerelease" \
+            "$additional_destinations" >> "$FORGEJO_OUTPUT"
 
       - name: Build and publish container
-        env:
-          IMAGE: ${{ steps.image.outputs.image }}
-          VERSION: ${{ steps.image.outputs.version }}
-          PRERELEASE: ${{ steps.image.outputs.prerelease }}
-        run: |
-          set -eu
-          docker build \
-            --build-arg "SOURCE_COMMIT=$FORGEJO_SHA" \
-            --label "org.opencontainers.image.source=$FORGEJO_SERVER_URL/$FORGEJO_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$FORGEJO_SHA" \
-            --label "org.opencontainers.image.version=$VERSION" \
-            --tag "$IMAGE:$VERSION" .
-
-          tags="$VERSION"
-          if [ "$PRERELEASE" = false ]; then
-            major_minor="${VERSION%.*}"
-            major="${VERSION%%.*}"
-            docker tag "$IMAGE:$VERSION" "$IMAGE:$major_minor"
-            docker tag "$IMAGE:$VERSION" "$IMAGE:$major"
-            docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
-            tags="$tags $major_minor $major latest"
-          fi
-
-          for tag in $tags; do
-            docker push "$IMAGE:$tag"
-          done
+        uses: https://github.com/aevea/action-kaniko@be5ce625a52485739db88cc75ebb8a9f8d269bd4
+        with:
+          registry: ${{ steps.image.outputs.registry }}
+          image: ${{ steps.image.outputs.repository }}
+          tag: ${{ steps.image.outputs.version }}
+          tag_with_latest: ${{ steps.image.outputs.prerelease == 'false' }}
+          username: ${{ forgejo.actor }}
+          password: ${{ forgejo.token }}
+          extra_args: >-
+            --build-arg SOURCE_COMMIT=${{ forgejo.sha }}
+            --label org.opencontainers.image.source=${{ forgejo.server_url }}/${{ forgejo.repository }}
+            --label org.opencontainers.image.revision=${{ forgejo.sha }}
+            --label org.opencontainers.image.version=${{ steps.image.outputs.version }}
+            ${{ steps.image.outputs.additional_destinations }}
 
       - name: Generate release notes
         env:

@@ -93,10 +93,8 @@ marked as prereleases. Release notes are generated from Conventional Commit
 subjects (`feat:`, `fix:`, `docs:`, and similar); breaking changes use `!` or a
 `BREAKING CHANGE:` footer. Clear commit subjects produce more useful notes.
 
-The release workflow installs a pinned Docker CLI, but the runner must expose a
-Docker daemon to the job. Configure Forgejo Runner with an isolated
-Docker-in-Docker service or `container.docker_host: automount`; review the
-security implications before exposing the host socket. Forgejo's temporary
+The release workflow uses a commit-pinned Kaniko action to build and publish the
+container without exposing a Docker daemon to the job. Forgejo's temporary
 workflow token is used for both the package registry and release API, so no
 repository secret is required.
 
