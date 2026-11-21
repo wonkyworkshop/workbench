@@ -65,6 +65,27 @@ jobs:
           printf 'registry=%s\nimage=%s\nversion=%s\nprerelease=%s\n' \
             "$registry" "$image" "$version" "$prerelease" >> "$FORGEJO_OUTPUT"
 
+      - name: Install Docker CLI
+        run: |
+          set -eu
+          case "$(uname -m)" in
+            x86_64) docker_arch=x86_64 ;;
+            aarch64 | arm64) docker_arch=aarch64 ;;
+            *) echo "Unsupported Docker CLI architecture: $(uname -m)" >&2; exit 1 ;;
+          esac
+          curl --fail --silent --show-error --location \
+            "https://download.docker.com/linux/static/stable/$docker_arch/docker-27.5.1.tgz" \
+            --output /tmp/docker.tgz
+          tar --extract --gzip --file /tmp/docker.tgz --directory /tmp
+          printf '%s\n' /tmp/docker >> "$FORGEJO_PATH"
+
+      - name: Verify Docker daemon access
+        run: |
+          if ! docker version; then
+            echo "The Forgejo runner must expose a Docker daemon using container.docker_host or DOCKER_HOST." >&2
+            exit 1
+          fi
+
       - name: Log in to Forgejo container registry
         env:
           REGISTRY: ${{ steps.image.outputs.registry }}
