@@ -137,6 +137,12 @@ export async function createRepository(dataDir, options = {}) {
   const selectAttachments = database.prepare("SELECT * FROM attachments");
   const selectMilestones = database.prepare("SELECT * FROM milestones");
   const selectAttachment = database.prepare("SELECT * FROM attachments WHERE id = ?");
+  const selectSummary = database.prepare(`
+    SELECT
+      (SELECT COUNT(*) FROM projects) AS notebooks,
+      (SELECT COUNT(*) FROM sessions) AS sessions,
+      (SELECT COUNT(*) FROM attachments) AS attachments
+  `);
 
   function load() {
     const initialized = getMeta.get("initialized")?.value === "true";
@@ -178,6 +184,10 @@ export async function createRepository(dataDir, options = {}) {
         }))
       }
     };
+  }
+
+  function summary() {
+    return selectSummary.get();
   }
 
   const insertProject = database.prepare("INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -493,5 +503,15 @@ export async function createRepository(dataDir, options = {}) {
     return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
   }
 
-  return { load, replace, addVideo, attachment, backupData, backupZip, restoreBackup, notebookZip };
+  return {
+    load,
+    summary,
+    replace,
+    addVideo,
+    attachment,
+    backupData,
+    backupZip,
+    restoreBackup,
+    notebookZip
+  };
 }

@@ -27,6 +27,11 @@ describe("SQLite repository", () => {
     expect(saved.revision).toBe(1);
     expect(saved.data.projects).toHaveLength(1);
     expect(saved.data.attachments[0].dataUrl).toMatch(/^\/api\/attachments\//);
+    expect(repo.summary()).toEqual({
+      notebooks: 1,
+      sessions: 2,
+      attachments: 1
+    });
 
     const backup = await repo.backupData();
     expect(backup.attachments[0].dataUrl).toMatch(/^data:image/);

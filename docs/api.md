@@ -32,6 +32,16 @@ The canonical snapshot shape is:
 
 ## Authentication
 
+### Summary authentication
+
+`GET /summary` uses HTTP Basic authentication. It uses the dedicated
+credentials from `WORKBENCH_SUMMARY_USERNAME_FILE` and
+`WORKBENCH_SUMMARY_PASSWORD_FILE`. It does not accept the interactive
+Workbench account or create a browser session.
+
+The password must contain at least 32 characters. Repeated failed requests are
+limited by source address.
+
 ### `GET /api/auth/status`
 
 Public. Reports whether an account exists and whether the current request has a
@@ -53,6 +63,23 @@ valid session.
 ```
 
 Authentication and upload settings are returned only for an authenticated request.
+
+## Summary
+
+### `GET /summary`
+
+Protected by dedicated Basic credentials. Returns aggregate counts and the
+size of the Workbench data directory. The directory size is cached for five
+minutes.
+
+```json
+{
+  "notebooks": 14,
+  "sessions": 86,
+  "attachments": 127,
+  "storage_bytes": 4832910848
+}
+```
 
 ### `POST /api/auth/setup`
 

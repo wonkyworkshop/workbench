@@ -36,15 +36,19 @@ const defaultUploadLimitsMb = {
 const cookieName = "workbench_session";
 const sessions = new Map();
 const attempts = new Map();
+const summaryAttempts = new Map();
 const dummyHash = bcrypt.hashSync("workbench-dummy-password", 12);
+const summaryCacheMilliseconds = 5 * 60 * 1000;
 let setupInProgress = false;
 let activeUploadLimitsMb = { ...defaultUploadLimitsMb };
+let storageCache = { measuredAt: 0, bytes: 0 };
 
 await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
 await fs.mkdir(uploadDir, { recursive: true, mode: 0o700 });
 const existingConfiguration = await credentials();
 if (existingConfiguration) activeUploadLimitsMb = { ...existingConfiguration.uploadLimitsMb };
 const repository = await createRepository(dataDir, { getUploadLimitsMb: () => activeUploadLimitsMb });
+const summaryCredentials = await readSummaryCredentials();
 const temporaryStorage = multer.diskStorage({
   destination: uploadDir,
   filename: (_request, _file, callback) => callback(null, crypto.randomBytes(24).toString("hex"))
@@ -80,6 +84,84 @@ async function credentials() {
     console.error("Unable to read authentication configuration:", error);
     throw new Error("Authentication configuration is invalid.");
   }
+}
+
+async function secretValue(variable) {
+  const file = process.env[`${variable}_FILE`];
+  if (file) return (await fs.readFile(file, "utf8")).trim();
+  return (process.env[variable] || "").trim();
+}
+
+async function readSummaryCredentials() {
+  const username = await secretValue("WORKBENCH_SUMMARY_USERNAME");
+  const password = await secretValue("WORKBENCH_SUMMARY_PASSWORD");
+  if (!username && !password) return null;
+  if (username.length < 3 || username.length > 64 || password.length < 32) {
+    throw new Error("Summary API credentials are invalid.");
+  }
+  return { username, password };
+}
+
+function equalSecret(left, right) {
+  const leftHash = crypto.createHash("sha256").update(left).digest();
+  const rightHash = crypto.createHash("sha256").update(right).digest();
+  return crypto.timingSafeEqual(leftHash, rightHash);
+}
+
+function basicCredentials(request) {
+  const authorization = request.get("authorization") || "";
+  if (!authorization.startsWith("Basic ")) return null;
+  try {
+    const decoded = Buffer.from(authorization.slice(6), "base64").toString("utf8");
+    const separator = decoded.indexOf(":");
+    if (separator < 0) return null;
+    return {
+      username: decoded.slice(0, separator),
+      password: decoded.slice(separator + 1)
+    };
+  } catch {
+    return null;
+  }
+}
+
+function requireSummaryAuth(request, response, next) {
+  const ip = request.ip || request.socket.remoteAddress || "unknown";
+  if (!loginAllowed(ip, summaryAttempts)) {
+    return response.status(429).json({ error: "Too many authentication attempts." });
+  }
+  const supplied = basicCredentials(request);
+  const usernameValid = Boolean(summaryCredentials && supplied)
+    && equalSecret(supplied.username, summaryCredentials.username);
+  const passwordValid = Boolean(summaryCredentials && supplied)
+    && equalSecret(supplied.password, summaryCredentials.password);
+  const valid = usernameValid && passwordValid;
+  if (!valid) {
+    recordFailure(ip, summaryAttempts);
+    response.setHeader("WWW-Authenticate", 'Basic realm="Workbench Summary"');
+    return response.status(401).json({ error: "Authentication required." });
+  }
+  summaryAttempts.delete(ip);
+  next();
+}
+
+async function directorySize(directory) {
+  let bytes = 0;
+  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+    const entryPath = path.join(directory, entry.name);
+    if (entry.isDirectory()) bytes += await directorySize(entryPath);
+    else if (entry.isFile()) bytes += (await fs.stat(entryPath)).size;
+  }
+  return bytes;
+}
+
+async function storageBytes() {
+  const now = Date.now();
+  if (now - storageCache.measuredAt < summaryCacheMilliseconds) {
+    return storageCache.bytes;
+  }
+  const bytes = await directorySize(dataDir);
+  storageCache = { measuredAt: now, bytes };
+  return bytes;
 }
 
 function validSessionLifetimeDays(days) {
@@ -155,20 +237,20 @@ function requireAuth(request, response, next) {
   next();
 }
 
-function loginAllowed(ip) {
+function loginAllowed(ip, records = attempts) {
   const now = Date.now();
-  const record = attempts.get(ip);
+  const record = records.get(ip);
   if (!record || now - record.startedAt > 15 * 60 * 1000) {
-    attempts.set(ip, { count: 0, startedAt: now });
+    records.set(ip, { count: 0, startedAt: now });
     return true;
   }
   return record.count < 8;
 }
 
-function recordFailure(ip) {
-  const record = attempts.get(ip) || { count: 0, startedAt: Date.now() };
+function recordFailure(ip, records = attempts) {
+  const record = records.get(ip) || { count: 0, startedAt: Date.now() };
   record.count += 1;
-  attempts.set(ip, record);
+  records.set(ip, record);
 }
 
 const app = express();
@@ -303,6 +385,19 @@ app.put("/api/auth/settings", requireAuth, sameOrigin, async (request, response)
 app.get("/api/data", requireAuth, (_request, response) => {
   response.setHeader("Cache-Control", "no-store");
   response.json(repository.load());
+});
+
+app.get("/summary", requireSummaryAuth, async (_request, response) => {
+  try {
+    response.setHeader("Cache-Control", "no-store");
+    response.json({
+      ...repository.summary(),
+      storage_bytes: await storageBytes()
+    });
+  } catch (error) {
+    console.error("Summary request failed:", error);
+    response.status(500).json({ error: "Workbench summary could not be generated." });
+  }
 });
 
 app.put("/api/data", requireAuth, sameOrigin, async (request, response) => {

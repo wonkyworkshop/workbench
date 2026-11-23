@@ -60,6 +60,7 @@ and are described in [Data and backups](data-and-backups.md).
 
 - first-run account setup and password verification;
 - in-memory login sessions and login throttling;
+- dedicated read-only Basic authentication for the aggregate summary;
 - same-origin checks on mutating requests;
 - API routing and upload limits;
 - security headers through Helmet;

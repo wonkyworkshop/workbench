@@ -43,7 +43,7 @@ Override helper defaults with environment variables:
 ```sh
 WORKBENCH_PORT=9000 scripts/docker-start.sh
 WORKBENCH_VOLUME=my-workbench-data scripts/docker-start.sh
-WORKBENCH_IMAGE=registry.example/workbench:0.1.0 scripts/docker-build.sh
+WORKBENCH_IMAGE=registry.example/workbench:0.2.0 scripts/docker-build.sh
 WORKBENCH_CONTAINER=my-workbench scripts/docker-start.sh
 WORKBENCH_BACKUP_DIR="$HOME/backups" scripts/docker-backup.sh
 ```
@@ -76,12 +76,18 @@ restart signs in all browsers again.
 | `WORKBENCH_VIDEO_MAX_BYTES` | `262144000` | Initial video limit for a new account |
 | `WORKBENCH_BACKUP_MAX_BYTES` | `1073741824` | Initial backup import limit for a new account |
 | `WORKBENCH_JSON_MAX_BYTES` | `83886080` | Hard request-body ceiling for data containing photo and file attachments |
+| `WORKBENCH_SUMMARY_USERNAME_FILE` | unset | File containing the summary username |
+| `WORKBENCH_SUMMARY_PASSWORD_FILE` | unset | File containing the summary password |
 | `FFMPEG_PATH` | `ffmpeg` | FFmpeg executable |
 | `FFPROBE_PATH` | `ffprobe` | ffprobe executable |
 
 After account setup, upload limits are managed from Settings & About and stored
 in `auth.json`. Reverse-proxy body limits must be at least as large as the
 configured Workbench limits.
+
+Use dedicated summary credentials. Use a password with at least 32 characters.
+Do not reuse the interactive Workbench password. The credentials enable only
+`GET /summary`.
 
 ## Reverse proxy and HTTPS
 
