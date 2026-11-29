@@ -34,7 +34,7 @@
     "react": "^19.2.0",
     "react-colorful": "^5.8.1",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.9.6"
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
