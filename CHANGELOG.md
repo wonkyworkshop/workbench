@@ -7,9 +7,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-29
+
 ### Added
 
 - GitHub CI and release workflows equivalent to the Forgejo workflows.
+- GitHub Pages deployment for the hosted project site.
 - Open-source contribution, security, licensing, and release documentation.
 
 ### Changed
@@ -43,6 +46,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - Single-account authentication and configurable upload and session limits.
 - Docker image, lifecycle helpers, and Forgejo CI and release automation.
 
-[Unreleased]: https://github.com/wonkyworkshop/workbench/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/wonkyworkshop/workbench/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/wonkyworkshop/workbench/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/wonkyworkshop/workbench/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/wonkyworkshop/workbench/releases/tag/v0.1.0
