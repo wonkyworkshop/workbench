@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    name: Publish ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Validate release
+        run: node scripts/validate-release.mjs "$GITHUB_REF_NAME"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Prepare image metadata
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -eu
+          repository="$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          image="ghcr.io/$repository"
+          version="${GITHUB_REF_NAME#v}"
+          prerelease=false
+          tags="$image:$version"
+          case "$version" in
+            *-*) prerelease=true ;;
+            *)
+              major_minor="${version%.*}"
+              major="${version%%.*}"
+              tags="$(printf '%s\n%s\n%s\n%s' \
+                "$tags" "$image:$major_minor" "$image:$major" "$image:latest")"
+              ;;
+          esac
+          {
+            printf 'image=%s\nversion=%s\nprerelease=%s\n' "$image" "$version" "$prerelease"
+            printf 'tags<<EOF\n%s\nEOF\n' "$tags"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and publish container
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.image.outputs.tags }}
+          build-args: SOURCE_COMMIT=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.image.outputs.version }}
+
+      - name: Generate release notes
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: node scripts/generate-release-notes.mjs "$GITHUB_REF_NAME" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$IMAGE" > release-notes.md
+
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.image.outputs.prerelease }}
+        run: |
+          set -eu
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            if [ "$PRERELEASE" = true ]; then
+              gh release edit "$GITHUB_REF_NAME" --title "Workbench $GITHUB_REF_NAME" --notes-file release-notes.md --prerelease
+            else
+              gh release edit "$GITHUB_REF_NAME" --title "Workbench $GITHUB_REF_NAME" --notes-file release-notes.md --prerelease=false --latest
+            fi
+          elif [ "$PRERELEASE" = true ]; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Workbench $GITHUB_REF_NAME" --notes-file release-notes.md --prerelease
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Workbench $GITHUB_REF_NAME" --notes-file release-notes.md --latest
+          fi

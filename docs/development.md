@@ -10,7 +10,7 @@
 ## Install and run
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -77,14 +77,12 @@ The source commit defaults to `git rev-parse HEAD`. Set
 
 ## Releases
 
-Forgejo Actions runs `npm test` and `npm run build` for every branch push and
-pull request. Releases use semantic tags and require the tag to match the
-version in `package.json`:
+Forgejo Actions and GitHub Actions run `npm test` and `npm run build` for every
+branch push and pull request. Releases use semantic tags and require the tag,
+both package files, and a dated `CHANGELOG.md` section to agree.
 
-```sh
-npm version 0.2.0
-git push && git push --tags
-```
+The complete maintainer procedure and verification checklist are in the
+[release process](releasing.md).
 
 A tag such as `v0.2.0` publishes the container as `0.2.0`, `0.2`, `0`, and
 `latest` in the Forgejo package registry, then creates a Forgejo release.
@@ -93,13 +91,20 @@ marked as prereleases. Release notes are generated from Conventional Commit
 subjects (`feat:`, `fix:`, `docs:`, and similar); breaking changes use `!` or a
 `BREAKING CHANGE:` footer. Clear commit subjects produce more useful notes.
 
-The release workflow uses a commit-pinned Kaniko action to build and publish the
-container without exposing a Docker daemon to the job. Add an Actions secret
+### Forgejo configuration
+
+The Forgejo release workflow uses a commit-pinned Kaniko action to build and
+publish the container without exposing a Docker daemon to the job. Add an Actions secret
 named `WORKFLOW_TOKEN` containing a Forgejo access token owned by the repository
 owner with `write:package` scope. Package-scoped tokens cannot be
 restricted to specific repositories in Forgejo, so select all repositories and
 grant no unrelated scopes. The temporary workflow token remains responsible
 for creating the Forgejo release.
+
+GitHub publishes the equivalent image to GitHub Container Registry and creates
+a GitHub Release using its short-lived `GITHUB_TOKEN`; no additional release
+secret is required. Repository Actions settings must allow read and write
+workflow permissions.
 
 ## Code organization
 

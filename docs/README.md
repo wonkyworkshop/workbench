@@ -16,13 +16,15 @@ implementation and its operating model.
   export formats, backup, restore, and recovery.
 - [HTTP API](api.md) — the server endpoints and response conventions used by
   the web client.
+- [Release process](releasing.md) — versioning, changelog requirements,
+  publishing, and release verification.
 
 ## Quick start
 
 For browser-local development:
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 

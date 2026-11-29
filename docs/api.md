@@ -36,8 +36,10 @@ The canonical snapshot shape is:
 
 `GET /summary` uses HTTP Basic authentication. It uses the dedicated
 credentials from `WORKBENCH_SUMMARY_USERNAME_FILE` and
-`WORKBENCH_SUMMARY_PASSWORD_FILE`. It does not accept the interactive
-Workbench account or create a browser session.
+`WORKBENCH_SUMMARY_PASSWORD_FILE`. Direct `WORKBENCH_SUMMARY_USERNAME` and
+`WORKBENCH_SUMMARY_PASSWORD` values are also supported, though secret files are
+preferred. It does not accept the interactive Workbench account or create a
+browser session.
 
 The password must contain at least 32 characters. Repeated failed requests are
 limited by source address.

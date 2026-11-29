@@ -5,6 +5,11 @@ and workshop sessions as they happen. The prototype includes rich session notes,
 quick notes, decisions, photographs and small files, timelines and milestones,
 checkpoints, search, and portable JSON/ZIP backups.
 
+[Documentation](docs/README.md) ·
+[Deployment guide](docs/deployment.md) ·
+[Changelog](CHANGELOG.md) ·
+[Contributing](CONTRIBUTING.md)
+
 ## Run locally
 
 Requires Node.js 24 or newer (for the built-in SQLite driver without the Node 22
@@ -12,7 +17,7 @@ experimental warning). Video processing also requires FFmpeg on `PATH`; the
 Docker image includes it automatically.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -98,3 +103,17 @@ under Settings & About. The backend
 allows the same notebook data to be opened from another authenticated browser,
 but does not provide real-time
 collaborative merging, multi-user accounts, or general-purpose large-file storage.
+
+## Project status
+
+Workbench is pre-1.0 software. Back up data before every upgrade and review the
+[changelog](CHANGELOG.md) for compatibility and migration notes. The latest
+release is the only supported version.
+
+Bug reports and contributions are welcome. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request and report
+security issues privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Workbench is available under the [MIT License](LICENSE).

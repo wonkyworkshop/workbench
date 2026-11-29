@@ -27,19 +27,8 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Validate release version
-        run: |
-          set -eu
-          version="${FORGEJO_REF_NAME#v}"
-          package_version="$(node --input-type=module -e "import pkg from './package.json' with { type: 'json' }; process.stdout.write(pkg.version)")"
-          if ! node -e 'process.exit(/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(process.argv[1]) ? 0 : 1)' "$FORGEJO_REF_NAME"; then
-            echo "Tag $FORGEJO_REF_NAME is not a semantic version such as v1.2.3" >&2
-            exit 1
-          fi
-          if [ "$version" != "$package_version" ]; then
-            echo "Tag $FORGEJO_REF_NAME does not match package.json version $package_version" >&2
-            exit 1
-          fi
+      - name: Validate release
+        run: node scripts/validate-release.mjs "$FORGEJO_REF_NAME"
 
       - name: Install dependencies
         run: npm ci

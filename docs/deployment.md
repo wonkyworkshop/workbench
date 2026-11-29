@@ -78,6 +78,8 @@ restart signs in all browsers again.
 | `WORKBENCH_JSON_MAX_BYTES` | `83886080` | Hard request-body ceiling for data containing photo and file attachments |
 | `WORKBENCH_SUMMARY_USERNAME_FILE` | unset | File containing the summary username |
 | `WORKBENCH_SUMMARY_PASSWORD_FILE` | unset | File containing the summary password |
+| `WORKBENCH_SUMMARY_USERNAME` | unset | Summary username when a secret file is not used |
+| `WORKBENCH_SUMMARY_PASSWORD` | unset | Summary password when a secret file is not used |
 | `FFMPEG_PATH` | `ffmpeg` | FFmpeg executable |
 | `FFPROBE_PATH` | `ffprobe` | ffprobe executable |
 
@@ -87,7 +89,9 @@ configured Workbench limits.
 
 Use dedicated summary credentials. Use a password with at least 32 characters.
 Do not reuse the interactive Workbench password. The credentials enable only
-`GET /summary`.
+`GET /summary`. Secret files are preferred over direct environment variables
+because environment values may be visible through process or container
+inspection.
 
 ## Reverse proxy and HTTPS
 
