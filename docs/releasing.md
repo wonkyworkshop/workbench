@@ -73,6 +73,9 @@ After creating the public repository:
 4. Protect `main` and require the **Test and build** check before merging.
 5. Confirm Dependabot has permission to open npm and GitHub Actions update pull
    requests.
+6. In **Settings → Pages**, select **GitHub Actions** as the deployment source.
+   Changes under `hosted-pages/` on `main` will then deploy the project site;
+   the workflow can also be started manually.
 
 ## Verify a release
 
