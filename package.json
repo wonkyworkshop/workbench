@@ -27,7 +27,7 @@
     "@tiptap/starter-kit": "^3.10.8",
     "bcryptjs": "^3.0.3",
     "express": "^5.3.0",
-    "helmet": "^8.3.0",
+    "helmet": "^9.0.0",
     "jszip": "^3.10.2",
     "lucide-react": "^0.553.0",
     "multer": "^2.5.0",
